@@ -279,13 +279,56 @@ const norm = (r, alb) => ({
 });
 const tracksOf = params => api('tracks/', { limit: 30, imagesize: IMG(), audioformat: FMT(), ...params }).then(rs => rs.filter(r => r.audio).map(r => norm(r)));
 
+/* Deezer : catalogue public gratuit (artistes, albums, pochettes, classements).
+   Deezer n'autorise pas fetch() depuis un autre site, alors on utilise
+   la technique « JSONP » : on charge la réponse comme un petit script. */
+const DZG = [['116', 'Rap'], ['132', 'Pop'], ['165', 'R&B'], ['106', 'Électro'], ['197', 'Latino']];
+let jpN = 0;
+function dz(path, params = {}) {
+  const key = 'dz:' + path + JSON.stringify(params);
+  if (cache.has(key)) return Promise.resolve(cache.get(key));
+  return new Promise((res, rej) => {
+    const cb = '__dz' + (++jpN), sc = document.createElement('script');
+    const u = new URL('https://api.deezer.com/' + path);
+    for (const [k, v] of Object.entries({ ...params, output: 'jsonp', callback: cb })) u.searchParams.set(k, v);
+    const done = () => { clearTimeout(tm); delete window[cb]; sc.remove(); };
+    const tm = setTimeout(() => { done(); rej(new Error('délai dépassé')); }, 12000);
+    window[cb] = d => { done(); if (d && d.error) rej(new Error(d.error.message || 'Deezer')); else { cache.set(key, d); res(d); } };
+    sc.onerror = () => { done(); rej(new Error('réseau')); };
+    sc.src = u.toString(); document.head.appendChild(sc);
+  });
+}
+/* Transforme un titre Deezer en objet simple pour l'appli */
+const dzT = (r, alb) => {
+  const a = r.album || alb || {};
+  return { id: 'd' + r.id, dz: r.id, title: r.title_short || r.title, artist: r.artist?.name || '', dzArtist: r.artist?.id || '',
+    album: a.title || '', dzAlbum: a.id || '', image: a.cover_medium || '', thumbS: a.cover_small || '',
+    preview: r.preview || '', duration: r.duration || 0, dl: false };
+};
+const dzImg = a => prefs.eco ? (a.cover_medium || a.picture_medium) : (a.cover_big || a.picture_big || a.cover_medium || a.picture_medium);
+
+/* Pour jouer un titre Deezer en entier, on cherche la bonne vidéo sur YouTube
+   (une seule fois : la correspondance est gardée pour toujours). */
+let ytMap = {};
+try { ytMap = JSON.parse(localStorage.getItem('echo-ytmap') || '{}'); } catch (e) {}
+async function resolveYT(t) {
+  if (t.yt) return t.yt;
+  if (ytMap[t.dz]) return (t.yt = ytMap[t.dz]);
+  if (!prefs.ytKey || !navigator.onLine) return null;
+  try {
+    const r = await ytSearch(t.artist + ' ' + t.title, true);
+    if (r[0]) { ytMap[t.dz] = t.yt = r[0].yt; try { localStorage.setItem('echo-ytmap', JSON.stringify(ytMap)); } catch (e) {} return t.yt; }
+  } catch (e) { if (/quota/i.test(e.message)) toast('Limite YouTube du jour atteinte : extraits de 30 s'); }
+  return null;
+}
+
 /* YouTube : recherche de vidéos musicales.
    Chaque recherche coûte du quota (environ 100 par jour),
    donc on garde les résultats 7 jours sur le téléphone. */
 const unesc = s => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 let ytCache = {};
 try { ytCache = JSON.parse(localStorage.getItem('echo-yt') || '{}'); } catch (e) {}
-async function ytSearch(q) {
+async function ytSearch(q, quiet) {
   const k = q.toLowerCase().trim(), c = ytCache[k];
   if (c && Date.now() - c.at < 7 * 864e5) return c.r;
   const u = new URL('https://www.googleapis.com/youtube/v3/search');
@@ -301,7 +344,7 @@ async function ytSearch(q) {
     thumbS: it.snippet.thumbnails.default?.url || '', duration: 0, dl: false
   }));
   ytCache[k] = { at: Date.now(), r: res };
-  if (res.length) { state.searches = [q.trim(), ...state.searches.filter(x => x.toLowerCase() !== k)].slice(0, 12); persist(); }
+  if (res.length && !quiet) { state.searches = [q.trim(), ...state.searches.filter(x => x.toLowerCase() !== k)].slice(0, 12); persist(); }
   const keys = Object.keys(ytCache); if (keys.length > 80) delete ytCache[keys[0]];
   try { localStorage.setItem('echo-yt', JSON.stringify(ytCache)); } catch (e) {}
   return res;
@@ -316,7 +359,7 @@ const state = {
   stack: [{ t: 'home' }],      // les pages ouvertes ; la dernière est affichée
   liked: [],                   // titres aimés (objets complets)
   playlists: [],               // { id, name, tracks: [] }
-  q: '', src: prefs.ytKey ? 'yt' : 'jam',
+  q: '', src: 'dz',
   queue: [], qi: -1, from: '',
   shuffle: false, repeat: 'off'
 };
@@ -468,6 +511,12 @@ let audioUrl = null;
 async function load(autoplay) {
   const t = current(); if (!t) return;
   state.history = [t, ...state.history.filter(x => x.id !== t.id)].slice(0, 20); persist();
+  if (t.dz && !t.yt) {
+    const vid = await resolveYT(t);
+    if (t !== current()) return;
+    if (vid) persist();
+    else if (t.preview) { t.audio = t.preview; toast(prefs.ytKey ? 'Extrait de 30 s (titre entier introuvable)' : 'Extrait de 30 s · ajoute ta clé YouTube pour les titres entiers'); }
+  }
   if (t.yt) {
     audio.pause();
     if (!navigator.onLine) { toast('Pas de réseau : YouTube a besoin d\'internet'); return next(true); }
@@ -545,6 +594,10 @@ function rows(list, key, emptyText) {
       <button class="ic" data-act="menu" aria-label="Plus d'options">${I.dots}</button>
     </li>`).join('')}</ul>`;
 }
+const dzAlbumShelf = als => `<div class="shelf">${als.map(a => `<button class="card" data-go="dzalbum" data-id="${esc(a.id)}">${cover(dzImg(a), a.title)}<b>${esc(a.title)}</b><span>${esc(a._sub || ((a.release_date || '').slice(0, 4) + (a.artist?.name ? ' · ' + a.artist.name : '')))}</span></button>`).join('')}</div>`;
+const dzArtistShelf = ars => `<div class="shelf">${ars.map(a => `<button class="card" data-go="dzartist" data-id="${esc(a.id)}">${cover(dzImg(a), a.name, true)}<b>${esc(a.name)}</b><span>Artiste</span></button>`).join('')}</div>`;
+const topTile = (id, name, list) => `<button class="tile" data-go="dzchart" data-id="${id}">${mosaic(list, name)}<span>${esc(name)}</span></button>`;
+const dzCredit = '<p class="credit">Catalogue et pochettes : <a href="https://www.deezer.com" target="_blank" rel="noopener">Deezer</a>. Titres entiers lus avec le lecteur YouTube.</p>';
 const trackShelf = (list, key) => { lists[key] = list; return `<div class="shelf">${list.map((t, i) => `<button class="card" data-l="${key}" data-i="${i}">${tCover(t)}<b>${esc(t.title)}</b><span>${esc(t.artist)}</span></button>`).join('')}</div>`; };
 const albumShelf = als => `<div class="shelf">${als.map(a => `<button class="card" data-go="album" data-id="${esc(a.id)}">${cover(a.image, a.name)}<b>${esc(a.name)}</b><span>${esc(a.artist_name || (a.releasedate || '').slice(0, 4))}</span></button>`).join('')}</div>`;
 const artistShelf = ars => `<div class="shelf">${ars.map(a => `<button class="card" data-go="artist" data-id="${esc(a.id)}">${cover(a.image, a.name, true)}<b>${esc(a.name)}</b><span>Artiste</span></button>`).join('')}</div>`;
@@ -558,7 +611,7 @@ function head({ img, label, round, kind, name, sub, playKey, h, plMenu }) {
     <h3>${esc(name)}</h3><p>${kind}${sub ? ' · ' + sub : ''}</p>
     <div class="colacts">
       ${plMenu ? `<button class="ic" data-plmenu aria-label="Options de la playlist">${I.dots}</button>` : ''}
-      ${playKey !== 'dl' && !String(playKey).startsWith('ytq') ? `<button class="ic" data-dlall="${playKey}" aria-label="Tout télécharger"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm-1 3v6l-2.5-2.5-1.4 1.4L12 16.8l4.9-4.9-1.4-1.4L13 13V7z"/></svg></button>` : ''}
+      ${playKey !== 'dl' && !/^(ytq|dz)/.test(String(playKey)) ? `<button class="ic" data-dlall="${playKey}" aria-label="Tout télécharger"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm-1 3v6l-2.5-2.5-1.4 1.4L12 16.8l4.9-4.9-1.4-1.4L13 13V7z"/></svg></button>` : ''}
       <span class="sp"></span>
       <button class="ic${state.shuffle ? ' on' : ''}" data-shuf aria-label="Lecture aléatoire">${I.shuf}</button>
       <button class="bigplay" data-playkey="${playKey}" aria-label="Lire">${playing ? I.pause : I.play}</button>
@@ -575,7 +628,7 @@ const pages = {
   async home() {
     if (!navigator.onLine && state.chip !== 'dl') state.chip = 'dl';
     $('#ttl').textContent = '';
-    const chips = [['all', 'Tout'], ['pls', 'Playlists'], ['dl', 'Téléchargés'], ['disco', 'Découvrir']];
+    const chips = [['all', 'Tout'], ...DZG.map(([id, n]) => ['g' + id, n]), ['pls', 'Playlists'], ['dl', 'Téléchargés'], ['disco', 'Jamendo']];
     $('#ttl').innerHTML = `<div class="chips">${chips.map(([k, n]) => `<button data-chip="${k}" class="${state.chip === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
     const c = state.chip;
     if (c === 'dl') {
@@ -586,6 +639,15 @@ const pages = {
       return `<button class="libitem" data-newpl><span class="cv" style="--h:0;background:var(--panel2)">${I.plus}</span><div><b>Créer une playlist</b></div></button>
         <button class="libitem" data-go="liked">${likedCover}<div><b>Titres aimés</b><span>Playlist · ${plural(state.liked.length, 'titre')}</span></div></button>
         ${state.playlists.map(p => `<button class="libitem" data-go="pl" data-id="${p.id}">${plCover(p)}<div><b>${esc(p.name)}</b><span>Playlist · ${plural(p.tracks.length, 'titre')}</span></div></button>`).join('')}`;
+    }
+    if (c.startsWith('g')) {
+      const id = c.slice(1), name = DZG.find(g => g[0] === id)[1];
+      const [tr, al, ar] = await Promise.all([dz(`chart/${id}/tracks`, { limit: 30 }), dz(`chart/${id}/albums`, { limit: 15 }), dz(`chart/${id}/artists`, { limit: 15 })]);
+      const list = tr.data.map(r => dzT(r));
+      return `<div class="tiles">${topTile(id, 'Top ' + name, list)}</div>
+        <h2>Les plus écoutés</h2>${rows(list.slice(0, 10), 'g' + id, 'Rien pour le moment.')}
+        <h2>Albums du moment</h2>${dzAlbumShelf(al.data)}
+        <h2>Artistes</h2>${dzArtistShelf(ar.data)}${dzCredit}`;
     }
     if (c === 'disco') {
       const [hot, fresh, albums] = await Promise.all([
@@ -599,19 +661,67 @@ const pages = {
         <h2>Genres</h2>${genreGrid()}
         <p class="credit">Musique libre fournie par <a href="https://www.jamendo.com" target="_blank" rel="noopener">Jamendo</a>, sous licences Creative Commons. Ces titres se téléchargent pour l'écoute hors connexion.</p>`;
     }
-    // « Tout » : uniquement ce qui est déjà sur ton téléphone, donc presque aucune donnée consommée
+    // « Tout »
+    let tr = { data: [] }, al = { data: [] }, ar = { data: [] }, rap = { data: [] };
+    try { [tr, al, ar, rap] = await Promise.all([dz('chart/0/tracks', { limit: 50 }), dz('chart/0/albums', { limit: 15 }), dz('chart/0/artists', { limit: 15 }), dz('chart/116/tracks', { limit: 30 })]); } catch (e) {}
+    const top = tr.data.map(r => dzT(r)), topRap = rap.data.map(r => dzT(r));
+    // Tes artistes préférés : ceux que tu aimes et écoutes le plus
+    const counts = {};
+    for (const t of [...state.liked, ...state.history]) if (t.dzArtist) counts[t.dzArtist] = (counts[t.dzArtist] || 0) + 1;
+    const favIds = Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, 8);
+    let favs = [], fresh = [];
+    if (favIds.length) {
+      favs = (await Promise.all(favIds.map(id => dz('artist/' + id).catch(() => null)))).filter(Boolean);
+      const discs = await Promise.all(favIds.slice(0, 5).map(id => dz(`artist/${id}/albums`, { limit: 6 }).then(d => d.data.map(a => ({ ...a, artist: { name: favs.find(f => String(f.id) === id)?.name || '' } }))).catch(() => [])));
+      fresh = discs.flat().sort((a, b) => (b.release_date || '').localeCompare(a.release_date || '')).slice(0, 12);
+    }
     const tiles = [
+      ...(top.length ? [{ go: 'dzchart', id: '0', name: 'Top de la semaine', cv: mosaic(top, 'Top') }] : []),
+      ...(topRap.length ? [{ go: 'dzchart', id: '116', name: 'Top Rap', cv: mosaic(topRap, 'Rap') }] : []),
       ...state.searches.slice(0, 4).map(q => ({ go: 'ytq', id: q, name: q, cv: mosaic(ytCache[q.toLowerCase()]?.r || [], q) })),
       { go: 'liked', id: '', name: 'Titres aimés', cv: likedCover },
       ...state.playlists.map(p => ({ go: 'pl', id: p.id, name: p.name, cv: plCover(p) })),
       { go: 'dl', id: '', name: 'Téléchargés', cv: mosaic([...state.downloads].reverse(), 'Téléchargés') }
     ].slice(0, 8);
-    const welcome = !state.history.length && !state.searches.length;
+    const welcome = false;
     return `${welcome ? `<div class="welcome" style="margin-bottom:14px"><h2>Bienvenue sur Écho</h2><p>Cherche PNL, Niro ou n'importe quel artiste dans l'onglet Recherche.</p><button class="btn pri" data-gotab="search">Rechercher</button></div>` : ''}
       <div class="tiles">${tiles.map(t => `<button class="tile" data-go="${t.go}" data-id="${esc(t.id)}">${t.cv}<span>${esc(t.name)}</span></button>`).join('')}</div>
       ${state.history.length ? '<h2>Écoutés récemment</h2>' + trackShelf(state.history, 'hist') : ''}
       ${state.playlists.length ? `<h2>Tes playlists</h2><div class="shelf big">${state.playlists.map(p => `<button class="card big" data-go="pl" data-id="${p.id}">${plCover(p)}<b>${esc(p.name)}</b><span>${plural(p.tracks.length, 'titre')}</span></button>`).join('')}</div>` : ''}
-      ${state.searches.length ? `<h2>Tes artistes</h2><div class="shelf">${state.searches.map(q => { const r = ytCache[q.toLowerCase()]?.r || []; return `<button class="card" data-go="ytq" data-id="${esc(q)}">${r[0] ? cover(prefs.eco && r[0].thumbS ? r[0].thumbS : r[0].image, q, true) : cover('', q, true)}<b>${esc(q)}</b><span>Mix YouTube</span></button>`; }).join('')}</div>` : ''}`;
+      ${fresh.length ? '<h2>Sorties récentes</h2>' + dzAlbumShelf(fresh) : al.data.length ? '<h2>Albums du moment</h2>' + dzAlbumShelf(al.data) : ''}
+      ${favs.length ? '<h2>Tes artistes préférés</h2>' + dzArtistShelf(favs) : ar.data.length ? '<h2>Artistes du moment</h2>' + dzArtistShelf(ar.data) : ''}
+      ${top.length ? '<h2>Les plus écoutés cette semaine</h2>' + trackShelf(top.slice(0, 15), 'topshelf') : ''}
+      ${dzCredit}`;
+  },
+
+  async dzchart(v) {
+    const name = v.id === '0' ? 'Top de la semaine' : 'Top ' + (DZG.find(g => g[0] === v.id)?.[1] || '');
+    $('#ttl').textContent = name;
+    const d = await dz(`chart/${v.id}/tracks`, { limit: 50 }), list = d.data.map(r => dzT(r));
+    return head({ img: list[0]?.image, label: name, name, kind: 'Classement', sub: 'Les titres les plus écoutés en ce moment', playKey: 'dzc' + v.id })
+      + rows(list, 'dzc' + v.id, 'Rien pour le moment.');
+  },
+
+  async dzalbum(v) {
+    const a = await dz('album/' + v.id);
+    $('#ttl').textContent = a.title;
+    const list = (a.tracks?.data || []).map(r => dzT(r, a));
+    return head({ img: dzImg(a), name: a.title, kind: { single: 'Single', ep: 'EP' }[a.record_type] || 'Album',
+      sub: `<button data-go="dzartist" data-id="${esc(a.artist?.id)}">${esc(a.artist?.name)}</button> · ${(a.release_date || '').slice(0, 4)}`, playKey: 'dza' + a.id })
+      + rows(list, 'dza' + a.id, 'Aucun titre.');
+  },
+
+  async dzartist(v) {
+    const [ar, top, albs] = await Promise.all([dz('artist/' + v.id), dz(`artist/${v.id}/top`, { limit: 20 }), dz(`artist/${v.id}/albums`, { limit: 60 })]);
+    $('#ttl').textContent = ar.name;
+    const list = top.data.map(r => dzT(r));
+    const sort = arr => arr.sort((a, b) => (b.release_date || '').localeCompare(a.release_date || ''));
+    const albums = sort(albs.data.filter(a => a.record_type === 'album')).map(a => ({ ...a, _sub: (a.release_date || '').slice(0, 4) }));
+    const singles = sort(albs.data.filter(a => a.record_type !== 'album')).map(a => ({ ...a, _sub: (a.release_date || '').slice(0, 4) + ' · ' + (a.record_type === 'ep' ? 'EP' : 'Single') }));
+    return head({ img: dzImg(ar), name: ar.name, round: true, kind: 'Artiste', sub: ar.nb_fan ? Number(ar.nb_fan).toLocaleString('fr-BE') + ' fans' : '', playKey: 'dzr' + ar.id })
+      + '<h2>Populaires</h2>' + rows(list, 'dzr' + ar.id, 'Aucun titre.')
+      + (albums.length ? '<h2>Albums</h2>' + dzAlbumShelf(albums) : '')
+      + (singles.length ? '<h2>Singles et EP</h2>' + dzAlbumShelf(singles) : '');
   },
 
   /* Page d'une recherche YouTube (ex. « Niro ») */
@@ -624,8 +734,8 @@ const pages = {
 
   async search() {
     $('#ttl').textContent = 'Rechercher';
-    return `<div class="chips"><button data-src="yt" class="${state.src === 'yt' ? 'on' : ''}">YouTube</button><button data-src="jam" class="${state.src === 'jam' ? 'on' : ''}">Jamendo (téléchargeable)</button></div>
-      <input class="search" id="q" type="search" value="${esc(state.q)}" placeholder="${state.src === 'yt' ? 'PNL, Niro, un titre…' : 'Artistes, titres ou albums'}" autocomplete="off" enterkeyhint="search">
+    return `<div class="chips">${[['dz', 'Catalogue'], ['yt', 'YouTube'], ['jam', 'Jamendo']].map(([k, n]) => `<button data-src="${k}" class="${state.src === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <input class="search" id="q" type="search" value="${esc(state.q)}" placeholder="${state.src === 'jam' ? 'Musique libre téléchargeable' : 'PNL, Niro, un titre, un album…'}" autocomplete="off" enterkeyhint="search">
       ${state.src === 'yt' ? '<p class="hint">Tape puis appuie sur « Rechercher » sur le clavier.</p>' : ''}
       <div id="res">${state.q.trim() ? '<p class="load">Recherche…</p>' : '<h2>Parcourir</h2>' + genreGrid()}</div>`;
   },
@@ -728,6 +838,22 @@ function runSearch(go) {
   const q = state.q.trim(), res = $('#res');
   if (!res) return;
   if (!q) { res.innerHTML = '<h2>Parcourir</h2>' + genreGrid(); return; }
+  if (state.src === 'dz') {
+    res.innerHTML = '<p class="load">Recherche…</p>';
+    searchTimer = setTimeout(async () => {
+      const my = ++searchToken;
+      try {
+        const [trs, ars, als] = await Promise.all([dz('search', { q, limit: 25 }), dz('search/artist', { q, limit: 10 }), dz('search/album', { q, limit: 12 })]);
+        if (my !== searchToken || !$('#res')) return;
+        const list = trs.data.map(r => dzT(r));
+        $('#res').innerHTML = (!list.length && !ars.data.length && !als.data.length) ? `<p class="empty">Aucun résultat pour « ${esc(q)} ».</p>` :
+          (ars.data.length ? '<h2>Artistes</h2>' + dzArtistShelf(ars.data) : '')
+          + (list.length ? '<h2>Titres</h2>' + rows(list, 'search', '') : '')
+          + (als.data.length ? '<h2>Albums</h2>' + dzAlbumShelf(als.data) : '');
+      } catch (e) { if (my === searchToken && $('#res')) $('#res').innerHTML = errorMsg(); }
+    }, 350);
+    return;
+  }
   if (state.src === 'yt') {
     if (!prefs.ytKey) { res.innerHTML = '<p class="empty">Ajoute d\'abord ta clé YouTube dans les réglages.<br><br><button class="btn pri" data-settings>Ouvrir les réglages</button></p>'; return; }
     const hit = ytCache[q.toLowerCase()];
@@ -816,8 +942,8 @@ function trackMenu(t) {
     ${state.playlists.map(p => `<button data-addto="${p.id}">${I.plus}Ajouter à « ${esc(p.name)} »</button>`).join('')}
     <button data-newplt>${I.plus}Nouvelle playlist avec ce titre</button>
     ${isDl(t) ? '<button data-rmdl class="danger">Supprimer le téléchargement</button>' : t.dl ? '<button data-dl>Télécharger pour écouter hors connexion</button>' : ''}
-    ${t.albumId ? '<button data-goalbum>Voir l\'album</button>' : ''}
-    ${t.artistId ? '<button data-goartist>Voir l\'artiste</button>' : ''}
+    ${t.albumId || t.dzAlbum ? '<button data-goalbum>Voir l\'album</button>' : ''}
+    ${t.artistId || t.dzArtist ? '<button data-goartist>Voir l\'artiste</button>' : ''}
     ${inPl ? '<button data-rmpl class="danger">Retirer de cette playlist</button>' : ''}
     <button data-x>Fermer</button></div>`);
 }
@@ -941,8 +1067,8 @@ $('#sheet').onclick = e => {
   else if ('newplt' in d) newPlaylist(t);
   else if ('dl' in d) { closeSheet(); download(t).then(ok => ok && render()); }
   else if ('rmdl' in d) { closeSheet(); removeDl(t); }
-  else if ('goalbum' in d) { closeSheet(); closeFull(); go('album', t.albumId); }
-  else if ('goartist' in d) { closeSheet(); closeFull(); go('artist', t.artistId); }
+  else if ('goalbum' in d) { closeSheet(); closeFull(); t.dzAlbum ? go('dzalbum', t.dzAlbum) : go('album', t.albumId); }
+  else if ('goartist' in d) { closeSheet(); closeFull(); t.dzArtist ? go('dzartist', t.dzArtist) : go('artist', t.artistId); }
   else if ('rmpl' in d) { p.tracks = p.tracks.filter(x => x.id !== t.id); persist(); closeSheet(); render(); }
   else if ('ren' in d) askName('Renommer', p.name, n => { p.name = n; persist(); render(); });
   else if ('delpl' in d) {
