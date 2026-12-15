@@ -28,7 +28,10 @@ svg{width:24px;height:24px;fill:currentColor;flex:none}
 
 /* En-tête */
 header{padding-top:calc(14px + env(safe-area-inset-top));display:flex;align-items:center;gap:10px;min-height:60px}
-header .logo{width:38px;height:38px;border-radius:9px;object-fit:cover}
+header .logo{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none}
+header .chips{flex:1;margin:0;overflow-x:auto;scrollbar-width:none}
+header .chips::-webkit-scrollbar{display:none}
+header .chips button{flex:none}
 header h1{font-size:26px;line-height:1.05;margin:0;flex:1;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ic{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;color:var(--mute)}
 .ic:active{transform:scale(.92)}
@@ -48,6 +51,10 @@ h2{font-size:22px;margin:26px 0 12px;line-height:1.1}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .tile{display:flex;align-items:center;gap:10px;background:var(--panel2);border-radius:6px;overflow:hidden;text-align:left;font-weight:700;font-size:14px;min-height:56px;padding-right:8px}
 .tile .cv{width:56px;height:56px;border-radius:0}
+.cv.mosaic{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;place-items:stretch}
+.cv.mosaic img{width:100%;height:100%;object-fit:cover}
+.card.big{width:170px}.shelf.big{grid-auto-columns:170px}
+.card.big .cv{width:170px;height:170px}
 .tile span{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .shelf{display:grid;grid-auto-flow:column;grid-auto-columns:140px;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;scrollbar-width:none}
 .shelf::-webkit-scrollbar{display:none}
@@ -90,16 +97,19 @@ h2{font-size:22px;margin:26px 0 12px;line-height:1.1}
 #mini[hidden]{display:none}
 #mini .cv{width:42px;height:42px;font-size:16px}
 #mini .meta b{font-size:14px}#mini .meta span{font-size:13px}
-#mini .ic{color:var(--ink)}
+#mini .ic{color:var(--ink);width:40px}
+#mini .ic.liked{color:var(--acc)}
+#mini .meta{min-height:40px;justify-content:center}
 #mini .bar{position:absolute;left:8px;right:8px;bottom:3px;height:2px;background:#ffffff33;border-radius:2px}
 #mini .bar i{display:block;height:100%;width:0;background:var(--ink);border-radius:2px}
 nav{position:fixed;left:0;right:0;bottom:0;height:calc(var(--tabs) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:linear-gradient(transparent,#000 40%);display:flex;justify-content:space-around;z-index:4}
-nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;color:var(--mute)}
+nav button{flex:1;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;color:var(--mute)}
 nav button[aria-current=true]{color:var(--ink)}
 
 /* Lecteur plein écran */
-#full{position:fixed;inset:0;z-index:8;background:linear-gradient(180deg,hsl(var(--h,8) 40% 30%),var(--bg) 75%);padding:calc(10px + env(safe-area-inset-top)) max(22px,env(safe-area-inset-left)) calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;transition:transform .3s ease}
+#full{touch-action:pan-x;position:fixed;inset:0;z-index:8;background:linear-gradient(180deg,hsl(var(--h,8) 40% 30%),var(--bg) 75%);padding:calc(10px + env(safe-area-inset-top)) max(22px,env(safe-area-inset-left)) calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;transition:transform .3s ease}
 #full[aria-hidden=true]{transform:translateY(100%);pointer-events:none}
+#full .grab{width:40px;height:5px;border-radius:3px;background:#ffffff55;margin:0 auto 4px}
 #full .top{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--mute);text-align:center}
 #full .art{flex:1;display:grid;place-items:center;padding:20px 0}
 #full .art .cv{width:min(82vw,52vh,420px);height:min(82vw,52vh,420px);font-size:120px;border-radius:8px;box-shadow:0 20px 60px #000b}
@@ -160,6 +170,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 <div id="mini" hidden>
   <span id="mcv"></span>
   <div class="meta" id="mopen"><b id="mt"></b><span id="ma"></span></div>
+  <button class="ic" id="mdev" aria-label="Écouter sur un appareil"><svg viewBox="0 0 24 24"><path d="M4 4h9a2 2 0 0 1 2 2v1h-2V6H4v10h5v2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm12 5h4a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm2 2a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm0 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button>
   <button class="ic" id="mlike" aria-label="Aimer ce titre"></button>
   <button class="ic" id="mpp" aria-label="Lecture ou pause"></button>
   <div class="bar"><i id="mbar"></i></div>
@@ -169,12 +180,14 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
   <button data-v="home"><svg viewBox="0 0 24 24"><path d="M12 3 3 10.5V21h6v-6h6v6h6V10.5z"/></svg>Accueil</button>
   <button data-v="search"><svg viewBox="0 0 24 24"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>Rechercher</button>
   <button data-v="lib"><svg viewBox="0 0 24 24"><path d="M4 3h2v18H4zM9 3h2v18H9zm5.2.6 1.9-.6 5.4 17.5-1.9.6z"/></svg>Bibliothèque</button>
+  <button data-v="create"><svg viewBox="0 0 24 24"><path d="M11 4h2v16h-2zM4 11h16v2H4z"/></svg>Créer</button>
 </nav>
 
 <section id="full" aria-hidden="true">
+  <div class="grab"></div>
   <div class="top"><button class="ic" id="fclose" aria-label="Fermer le lecteur"><svg viewBox="0 0 24 24"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button><span id="ffrom">En lecture</span><button class="ic" id="fmenu" aria-label="Plus d'options"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
   <div class="art" id="fart"></div>
-  <div class="info"><div class="meta"><b id="ft"></b><span id="fa"></span></div><button class="ic" id="flike" aria-label="Aimer ce titre"></button></div>
+  <div class="info"><div class="meta"><b id="ft"></b><span id="fa"></span></div><button class="ic" id="fdev" aria-label="Écouter sur un appareil"><svg viewBox="0 0 24 24"><path d="M4 4h9a2 2 0 0 1 2 2v1h-2V6H4v10h5v2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm12 5h4a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm2 2a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm0 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button><button class="ic" id="flike" aria-label="Aimer ce titre"></button></div>
   <div class="prog">
     <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position dans le morceau">
     <div class="times"><span id="tcur">0:00</span><span id="tdur">0:00</span></div>
@@ -287,6 +300,7 @@ async function ytSearch(q) {
     thumbS: it.snippet.thumbnails.default?.url || '', duration: 0, dl: false
   }));
   ytCache[k] = { at: Date.now(), r: res };
+  if (res.length) { state.searches = [q.trim(), ...state.searches.filter(x => x.toLowerCase() !== k)].slice(0, 12); persist(); }
   const keys = Object.keys(ytCache); if (keys.length > 80) delete ytCache[keys[0]];
   try { localStorage.setItem('echo-yt', JSON.stringify(ytCache)); } catch (e) {}
   return res;
@@ -306,16 +320,16 @@ const state = {
   shuffle: false, repeat: 'off'
 };
 const lists = {};             // listes affichées, pour savoir quoi jouer quand on touche un titre
-const audio = new Audio();
+const audio = new Audio(); audio.setAttribute('x-webkit-airplay', 'allow');
 let menuTrack = null;
 const view = () => state.stack[state.stack.length - 1];
 const current = () => state.queue[state.qi];
 const isLiked = t => state.liked.some(x => x.id === t.id);
 const plById = id => state.playlists.find(p => p.id === id);
 
-function persist() { try { localStorage.setItem('echo-data', JSON.stringify({ liked: state.liked, playlists: state.playlists, downloads: state.downloads })); } catch (e) {} }
-state.downloads = [];
-try { const d = JSON.parse(localStorage.getItem('echo-data') || '{}'); state.liked = d.liked || []; state.playlists = d.playlists || []; state.downloads = d.downloads || []; } catch (e) {}
+function persist() { try { localStorage.setItem('echo-data', JSON.stringify({ liked: state.liked, playlists: state.playlists, downloads: state.downloads, history: state.history, searches: state.searches })); } catch (e) {} }
+state.downloads = []; state.history = []; state.searches = []; state.chip = 'all';
+try { const d = JSON.parse(localStorage.getItem('echo-data') || '{}'); state.liked = d.liked || []; state.playlists = d.playlists || []; state.downloads = d.downloads || []; state.history = d.history || []; state.searches = d.searches || []; } catch (e) {}
 
 /* =========================================================
    3 bis. HORS CONNEXION
@@ -434,6 +448,7 @@ function playList(list, i, from) {
 let audioUrl = null;
 async function load(autoplay) {
   const t = current(); if (!t) return;
+  state.history = [t, ...state.history.filter(x => x.id !== t.id)].slice(0, 20); persist();
   if (t.yt) {
     audio.pause();
     if (!navigator.onLine) { toast('Pas de réseau : YouTube a besoin d\'internet'); return next(true); }
@@ -491,7 +506,13 @@ const cover = (img, label, round, tid) => `<span class="cv${round ? ' round' : '
 const tCover = t => cover(prefs.eco && t.thumbS ? t.thumbS : t.image, t.title, false, t.id);
 const dlMark = '<svg viewBox="0 0 24 24" style="width:14px;height:14px;color:var(--acc);vertical-align:-2px;margin-right:4px"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 5h2v6l2.5-2.5 1.4 1.4L12 16.8l-4.9-4.9 1.4-1.4L11 13z"/></svg>';
 const likedCover = '<span class="cv" style="--h:250">' + I.heart + '</span>';
-const plCover = p => p.tracks[0] ? tCover(p.tracks[0]) : cover('', p.name);
+/* Mosaïque de 4 pochettes, comme une playlist dans les applis de streaming */
+function mosaic(list, label) {
+  const imgs = [...new Set(list.map(t => prefs.eco && t.thumbS ? t.thumbS : t.image).filter(Boolean))];
+  if (imgs.length < 4) return list[0] ? tCover(list[0]) : cover('', label);
+  return `<span class="cv mosaic">${imgs.slice(0, 4).map(u => `<img src="${esc(u)}" alt="" loading="lazy">`).join('')}</span>`;
+}
+const plCover = p => mosaic(p.tracks, p.name);
 
 function rows(list, key, emptyText) {
   lists[key] = list;
@@ -518,7 +539,7 @@ function head({ img, label, round, kind, name, sub, playKey, h, plMenu }) {
     <h3>${esc(name)}</h3><p>${kind}${sub ? ' · ' + sub : ''}</p>
     <div class="colacts">
       ${plMenu ? `<button class="ic" data-plmenu aria-label="Options de la playlist">${I.dots}</button>` : ''}
-      ${playKey !== 'dl' ? `<button class="ic" data-dlall="${playKey}" aria-label="Tout télécharger"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm-1 3v6l-2.5-2.5-1.4 1.4L12 16.8l4.9-4.9-1.4-1.4L13 13V7z"/></svg></button>` : ''}
+      ${playKey !== 'dl' && !String(playKey).startsWith('ytq') ? `<button class="ic" data-dlall="${playKey}" aria-label="Tout télécharger"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm-1 3v6l-2.5-2.5-1.4 1.4L12 16.8l4.9-4.9-1.4-1.4L13 13V7z"/></svg></button>` : ''}
       <span class="sp"></span>
       <button class="ic${state.shuffle ? ' on' : ''}" data-shuf aria-label="Lecture aléatoire">${I.shuf}</button>
       <button class="bigplay" data-playkey="${playKey}" aria-label="Lire">${playing ? I.pause : I.play}</button>
@@ -533,23 +554,53 @@ const errorMsg = () => `<p class="empty">${navigator.onLine ? 'Impossible de joi
    ========================================================= */
 const pages = {
   async home() {
-    if (!navigator.onLine) { state.stack = [{ t: 'lib' }, { t: 'dl' }]; return pages.dl(); }
-    const h = new Date().getHours();
-    $('#ttl').textContent = h < 6 ? 'Bonne nuit' : h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir';
-    const [hot, fresh, albums] = await Promise.all([
-      tracksOf({ order: 'popularity_week', limit: 15 }),
-      tracksOf({ order: 'releasedate_desc', limit: 15 }),
-      api('albums/', { order: 'popularity_week', limit: 12, imagesize: IMG() })
-    ]);
-    const tiles = [['liked', 'Titres aimés', likedCover], ['dl', 'Téléchargés', cover(state.downloads[0]?.image, 'Téléchargés')], ...state.playlists.map(p => [p.id, p.name, plCover(p)])].slice(0, 6);
-    return `<div class="tiles">${tiles.map(([k, n, c]) => `<button class="tile" data-go="${k === 'liked' || k === 'dl' ? k : 'pl'}" data-id="${esc(k)}">${c}<span>${esc(n)}</span></button>`).join('')}
-        <button class="tile" data-go="genre" data-id="lounge">${cover('', 'Chill')}<span>Mix chill</span></button>
-        <button class="tile" data-go="genre" data-id="hiphop">${cover('', 'Hip-hop')}<span>Mix hip-hop</span></button></div>
-      <h2>Tendances de la semaine</h2>${trackShelf(hot, 'hot')}
-      <h2>Albums populaires</h2>${albumShelf(albums)}
-      <h2>Tout juste sortis</h2>${trackShelf(fresh, 'fresh')}
-      <h2>Genres</h2>${genreGrid()}
-      <p class="credit">Musique libre fournie par <a href="https://www.jamendo.com" target="_blank" rel="noopener">Jamendo</a>, sous licences Creative Commons.</p>`;
+    if (!navigator.onLine && state.chip !== 'dl') state.chip = 'dl';
+    $('#ttl').textContent = '';
+    const chips = [['all', 'Tout'], ['pls', 'Playlists'], ['dl', 'Téléchargés'], ['disco', 'Découvrir']];
+    $('#ttl').innerHTML = `<div class="chips">${chips.map(([k, n]) => `<button data-chip="${k}" class="${state.chip === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+    const c = state.chip;
+    if (c === 'dl') {
+      const list = [...state.downloads].reverse();
+      return rows(list, 'dl', 'Rien de téléchargé pour l\'instant. Ouvre un album Jamendo ou une playlist et touche la flèche de téléchargement.');
+    }
+    if (c === 'pls') {
+      return `<button class="libitem" data-newpl><span class="cv" style="--h:0;background:var(--panel2)">${I.plus}</span><div><b>Créer une playlist</b></div></button>
+        <button class="libitem" data-go="liked">${likedCover}<div><b>Titres aimés</b><span>Playlist · ${plural(state.liked.length, 'titre')}</span></div></button>
+        ${state.playlists.map(p => `<button class="libitem" data-go="pl" data-id="${p.id}">${plCover(p)}<div><b>${esc(p.name)}</b><span>Playlist · ${plural(p.tracks.length, 'titre')}</span></div></button>`).join('')}`;
+    }
+    if (c === 'disco') {
+      const [hot, fresh, albums] = await Promise.all([
+        tracksOf({ order: 'popularity_week', limit: 15 }),
+        tracksOf({ order: 'releasedate_desc', limit: 15 }),
+        api('albums/', { order: 'popularity_week', limit: 12, imagesize: IMG() })
+      ]);
+      return `<h2 style="margin-top:8px">Tendances Jamendo</h2>${trackShelf(hot, 'hot')}
+        <h2>Albums populaires</h2>${albumShelf(albums)}
+        <h2>Tout juste sortis</h2>${trackShelf(fresh, 'fresh')}
+        <h2>Genres</h2>${genreGrid()}
+        <p class="credit">Musique libre fournie par <a href="https://www.jamendo.com" target="_blank" rel="noopener">Jamendo</a>, sous licences Creative Commons. Ces titres se téléchargent pour l'écoute hors connexion.</p>`;
+    }
+    // « Tout » : uniquement ce qui est déjà sur ton téléphone, donc presque aucune donnée consommée
+    const tiles = [
+      ...state.searches.slice(0, 4).map(q => ({ go: 'ytq', id: q, name: q, cv: mosaic(ytCache[q.toLowerCase()]?.r || [], q) })),
+      { go: 'liked', id: '', name: 'Titres aimés', cv: likedCover },
+      ...state.playlists.map(p => ({ go: 'pl', id: p.id, name: p.name, cv: plCover(p) })),
+      { go: 'dl', id: '', name: 'Téléchargés', cv: mosaic([...state.downloads].reverse(), 'Téléchargés') }
+    ].slice(0, 8);
+    const welcome = !state.history.length && !state.searches.length;
+    return `${welcome ? `<div class="welcome" style="margin-bottom:14px"><h2>Bienvenue sur Écho</h2><p>Cherche PNL, Niro ou n'importe quel artiste dans l'onglet Recherche.</p><button class="btn pri" data-gotab="search">Rechercher</button></div>` : ''}
+      <div class="tiles">${tiles.map(t => `<button class="tile" data-go="${t.go}" data-id="${esc(t.id)}">${t.cv}<span>${esc(t.name)}</span></button>`).join('')}</div>
+      ${state.history.length ? '<h2>Écoutés récemment</h2>' + trackShelf(state.history, 'hist') : ''}
+      ${state.playlists.length ? `<h2>Tes playlists</h2><div class="shelf big">${state.playlists.map(p => `<button class="card big" data-go="pl" data-id="${p.id}">${plCover(p)}<b>${esc(p.name)}</b><span>${plural(p.tracks.length, 'titre')}</span></button>`).join('')}</div>` : ''}
+      ${state.searches.length ? `<h2>Tes artistes</h2><div class="shelf">${state.searches.map(q => { const r = ytCache[q.toLowerCase()]?.r || []; return `<button class="card" data-go="ytq" data-id="${esc(q)}">${r[0] ? cover(prefs.eco && r[0].thumbS ? r[0].thumbS : r[0].image, q, true) : cover('', q, true)}<b>${esc(q)}</b><span>Mix YouTube</span></button>`; }).join('')}</div>` : ''}`;
+  },
+
+  /* Page d'une recherche YouTube (ex. « Niro ») */
+  async ytq(v) {
+    $('#ttl').textContent = v.id;
+    const list = await ytSearch(v.id);
+    return head({ img: list[0]?.image, label: v.id, name: v.id, kind: 'Mix YouTube', sub: plural(list.length, 'titre'), playKey: 'ytq' + v.id })
+      + rows(list, 'ytq' + v.id, 'Aucun titre.');
   },
 
   async search() {
@@ -625,6 +676,7 @@ const pages = {
 let renderToken = 0;
 async function render() {
   const v = view(), my = ++renderToken;
+  if (v.t !== 'home') $('#ttl').textContent = '';
   for (const b of document.querySelectorAll('#tabs button'))
     b.setAttribute('aria-current', b.dataset.v === state.stack[0].t);
   const main = $('#main');
@@ -762,6 +814,43 @@ function settings() {
   };
 }
 $('#gear').onclick = settings;
+$('#ttl').onclick = e => { const b = e.target.closest('[data-chip]'); if (b) { state.chip = b.dataset.chip; render(); scrollTo(0, 0); } };
+
+/* Écouter sur un casque ou une enceinte */
+function devices() {
+  if (!isYT() && audio.webkitShowPlaybackTargetPicker) { try { audio.webkitShowPlaybackTargetPicker(); return; } catch (e) {} }
+  openSheet(`<h3>Écouter sur un appareil</h3><p class="sub">Casque, écouteurs ou enceinte Bluetooth</p>
+    <div class="opts" style="color:var(--mute);line-height:1.5">
+    <p>1. Allume ton appareil Bluetooth et connecte-le dans <b style="color:var(--ink)">Réglages › Bluetooth</b> (une seule fois).</p>
+    <p>2. Ensuite, ouvre le <b style="color:var(--ink)">Centre de contrôle</b> (glisse depuis le coin en haut à droite), touche l'icône AirPlay de la carte musique et choisis ton appareil.</p>
+    <p>Le son d'Écho passe alors automatiquement dedans.</p>
+    <button data-x style="color:var(--ink)">Compris</button></div>`);
+}
+$('#mdev').onclick = $('#fdev').onclick = devices;
+
+/* Glisser vers le bas pour réduire le lecteur, vers le haut pour l'ouvrir */
+{
+  const full = $('#full'); let y0 = null, dy = 0;
+  full.addEventListener('touchstart', e => {
+    if (e.target.closest('input[type=range]')) return;
+    y0 = e.touches[0].clientY; dy = 0; full.style.transition = 'none';
+  }, { passive: true });
+  full.addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    full.style.transform = `translateY(${dy}px)`;
+    if (isYT()) $('#ytbox').style.transform = `translateY(${dy}px)`;
+  }, { passive: true });
+  full.addEventListener('touchend', () => {
+    if (y0 === null) return;
+    full.style.transition = ''; full.style.transform = ''; $('#ytbox').style.transform = '';
+    y0 = null;
+    if (dy > 110) closeFull(); else placeYT();
+  });
+  const mini = $('#mini'); let m0 = null;
+  mini.addEventListener('touchstart', e => { m0 = e.touches[0].clientY; }, { passive: true });
+  mini.addEventListener('touchend', e => { if (m0 !== null && m0 - e.changedTouches[0].clientY > 40) openFull(); m0 = null; });
+}
 
 function newPlaylist(first) {
   askName('Nouvelle playlist', '', name => {
@@ -777,6 +866,7 @@ function newPlaylist(first) {
    ========================================================= */
 $('#tabs').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.v === 'create') { newPlaylist(null); return; }
   state.stack = [{ t: b.dataset.v }]; closeFull(); render(); scrollTo(0, 0);
 };
 
@@ -800,6 +890,7 @@ $('#main').onclick = e => {
   else if ('back' in d) back();
   else if ('retry' in d) { cache.clear(); render(); }
   else if (d.src) { state.src = d.src; render(); }
+  else if (d.gotab) { state.stack = [{ t: d.gotab }]; render(); }
   else if ('settings' in d) settings();
   else if ('newpl' in d) newPlaylist(null);
   else if (d.dlall) { const l = lists[d.dlall]; if (l) downloadAll(l); }
