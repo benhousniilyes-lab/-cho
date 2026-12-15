@@ -201,6 +201,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
   </div>
 </section>
 
+<input id="imp" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg" multiple hidden>
 <div id="ytbox" hidden><div id="ytframe"></div></div>
 <div id="sheet" hidden></div>
 <div id="toast" role="status"></div>
@@ -385,6 +386,24 @@ async function removeDl(t) {
   state.downloads = state.downloads.filter(x => x.id !== t.id); persist();
   toast('Téléchargement supprimé'); render();
 }
+/* Importer tes propres fichiers audio (achetés sur Bandcamp, Qobuz…) : ils restent sur le téléphone */
+function parseName(n) {
+  n = n.replace(/\.[^.]+$/, '').replace(/_/g, ' ').replace(/^\d+[\s.-]+/, '');
+  const p = n.split(' - ');
+  return p.length > 1 ? { artist: p[0].trim(), title: p.slice(1).join(' - ').trim() } : { artist: 'Mes fichiers', title: n.trim() };
+}
+async function importFiles(files) {
+  let n = 0;
+  for (const f of files) {
+    if (!f.type.startsWith('audio') && !/\.(mp3|m4a|aac|wav|flac|ogg)$/i.test(f.name)) continue;
+    const m = parseName(f.name);
+    const t = { id: 'f' + uid(), title: m.title, artist: m.artist, album: 'Mes fichiers', image: '', audio: '', dl: false, duration: 0, local: true };
+    try { await idb('readwrite', st => st.put({ audio: f, img: null }, t.id)); state.downloads.push(t); n++; } catch (e) {}
+  }
+  persist(); render();
+  toast(n ? plural(n, 'titre') + ' importé' + (n > 1 ? 's' : '') : 'Aucun fichier audio trouvé');
+}
+const importBtn = '<label class="libitem" for="imp" style="cursor:pointer"><span class="cv" style="--h:0;background:var(--panel2)"><svg viewBox="0 0 24 24"><path d="M11 4h2v9l3.3-3.3 1.4 1.4L12 16.8l-5.7-5.7 1.4-1.4L11 13zM5 18h14v2H5z"/></svg></span><div><b>Importer mes fichiers audio</b><span>MP3, M4A… depuis l\'app Fichiers</span></div></label>';
 const offFile = id => idb('readonly', st => st.get(id)).catch(() => null);
 /* Remplace les pochettes en ligne par celles enregistrées quand on est hors connexion */
 const blobUrls = new Map();
@@ -561,7 +580,7 @@ const pages = {
     const c = state.chip;
     if (c === 'dl') {
       const list = [...state.downloads].reverse();
-      return rows(list, 'dl', 'Rien de téléchargé pour l\'instant. Ouvre un album Jamendo ou une playlist et touche la flèche de téléchargement.');
+      return importBtn + rows(list, 'dl', 'Rien de téléchargé pour l\'instant. Ouvre un album Jamendo ou une playlist et touche la flèche de téléchargement.');
     }
     if (c === 'pls') {
       return `<button class="libitem" data-newpl><span class="cv" style="--h:0;background:var(--panel2)">${I.plus}</span><div><b>Créer une playlist</b></div></button>
@@ -614,6 +633,7 @@ const pages = {
   async lib() {
     $('#ttl').textContent = 'Bibliothèque';
     return `<button class="libitem" data-newpl><span class="cv" style="--h:0;background:var(--panel2)">${I.plus}</span><div><b>Créer une playlist</b></div></button>
+      ${importBtn}
       <button class="libitem" data-go="dl">${cover(state.downloads[state.downloads.length - 1]?.image, 'Téléchargés')}<div><b>Téléchargés</b><span>Hors connexion · ${plural(state.downloads.length, 'titre')}</span></div></button>
       <button class="libitem" data-go="liked">${likedCover}<div><b>Titres aimés</b><span>Playlist · ${plural(state.liked.length, 'titre')}</span></div></button>
       ${state.playlists.map(p => `<button class="libitem" data-go="pl" data-id="${p.id}">${plCover(p)}<div><b>${esc(p.name)}</b><span>Playlist · ${plural(p.tracks.length, 'titre')}</span></div></button>`).join('')}`;
@@ -630,7 +650,7 @@ const pages = {
     $('#ttl').textContent = 'Téléchargés';
     const list = [...state.downloads].reverse();
     return head({ img: list[0]?.image, label: 'Téléchargés', name: 'Téléchargés', kind: 'Hors connexion', sub: plural(list.length, 'titre'), playKey: 'dl', h: 20 })
-      + rows(list, 'dl', 'Rien de téléchargé pour l\'instant. Ouvre un album ou une playlist et touche la flèche de téléchargement.');
+      + importBtn + rows(list, 'dl', 'Rien de téléchargé pour l\'instant. Ouvre un album ou une playlist et touche la flèche de téléchargement.');
   },
 
   async pl(v) {
@@ -814,6 +834,7 @@ function settings() {
   };
 }
 $('#gear').onclick = settings;
+$('#imp').onchange = e => { importFiles(e.target.files); e.target.value = ''; };
 $('#ttl').onclick = e => { const b = e.target.closest('[data-chip]'); if (b) { state.chip = b.dataset.chip; render(); scrollTo(0, 0); } };
 
 /* Écouter sur un casque ou une enceinte */
