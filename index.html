@@ -220,7 +220,7 @@ input[type=range]::-moz-range-thumb{width:7px;height:7px;border:0;background:tra
 
 /* Lecteur YouTube (doit rester visible : règle de YouTube) */
 #ytbox{position:fixed;border-radius:12px;overflow:hidden;background:#000;box-shadow:0 10px 30px #000c}
-#ytbox[hidden]{display:none}
+#ytbox[hidden],.ic[hidden]{display:none}
 #ytbox iframe{width:100%;height:100%;border:0;display:block}
 .sw{display:flex;gap:12px;align-items:center;margin:0 0 16px;font-size:15px}
 .box .sw input{width:24px;height:24px;min-height:0;margin:0;flex:none;accent-color:var(--acc)}
@@ -283,7 +283,7 @@ input[type=range]::-moz-range-thumb{width:7px;height:7px;border:0;background:tra
     <button class="ic" id="next" aria-label="Suivant"><svg viewBox="0 0 24 24"><path d="M2.5 6.2v11.6c0 .8.9 1.3 1.6.8L12 13.2v4.6c0 .8.9 1.3 1.6.8l8.3-5.8c.6-.4.6-1.2 0-1.6l-8.3-5.8c-.7-.5-1.6 0-1.6.8v4.6L4.1 5.4c-.7-.5-1.6 0-1.6.8z"/></svg></button>
     <button class="ic" id="rep" aria-label="Répéter"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg></button>
   </div>
-  <div class="fbot"><button class="ic" id="fsleep" aria-label="Minuteur de sommeil"><svg viewBox="0 0 24 24"><path d="M14.5 2.5a9.5 9.5 0 1 0 7 15.9A8 8 0 0 1 14.5 2.5zM8 4h4v1.5L9.8 8H12v1.5H8V8l2.2-2.5H8z"/></svg></button><button class="ic" id="fdev" aria-label="Écouter sur un appareil"><svg viewBox="0 0 24 24"><path d="M6.3 20.5h11.4L12 14.3zM12 3a9 9 0 0 0-6.4 15.4l1.4-1.5a7 7 0 1 1 10 0l1.4 1.5A9 9 0 0 0 12 3z"/></svg></button><button class="ic" id="fqueue" aria-label="À suivre"><svg viewBox="0 0 24 24"><path d="M3 5h14v2H3zm0 4h14v2H3zm0 4h8v2H3zm11 0 7 4.5-7 4.5z"/></svg></button></div>
+  <div class="fbot"><button class="ic" id="fsleep" aria-label="Minuteur de sommeil"><svg viewBox="0 0 24 24"><path d="M14.5 2.5a9.5 9.5 0 1 0 7 15.9A8 8 0 0 1 14.5 2.5zM8 4h4v1.5L9.8 8H12v1.5H8V8l2.2-2.5H8z"/></svg></button><button class="ic" id="fdev" aria-label="Écouter sur un appareil"><svg viewBox="0 0 24 24"><path d="M6.3 20.5h11.4L12 14.3zM12 3a9 9 0 0 0-6.4 15.4l1.4-1.5a7 7 0 1 1 10 0l1.4 1.5A9 9 0 0 0 12 3z"/></svg></button><button class="ic" id="fpip" aria-label="Vidéo flottante" hidden><svg viewBox="0 0 24 24"><path d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1 2v10h16V7zm8 4h7v5h-7z"/></svg></button><button class="ic" id="fqueue" aria-label="À suivre"><svg viewBox="0 0 24 24"><path d="M3 5h14v2H3zm0 4h14v2H3zm0 4h8v2H3zm11 0 7 4.5-7 4.5z"/></svg></button></div>
 </section>
 
 <input id="imp" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg" multiple hidden>
@@ -642,10 +642,10 @@ function loadYT() {
     window.onYouTubeIframeAPIReady = () => {
       yt = new YT.Player('ytframe', {
         width: '100%', height: '100%',
-        playerVars: { playsinline: 1, rel: 0, controls: 0 },
+        playerVars: { playsinline: 1, rel: 0, controls: 1, fs: 1, iv_load_policy: 3 },
         events: {
           onReady: () => res(yt),
-          onStateChange: e => { ytState = e.data; if (e.data === 1) { skips = 0; countNow(); } if (e.data === 0) next(true); renderPlayer(); markRows(); setPos(); },
+          onStateChange: e => { ytState = e.data; if (e.data === 1) { skips = 0; countNow(); } if (e.data === 0) { if (document.hidden) ytBg = true; next(true); } renderPlayer(); markRows(); setPos(); },
           onError: () => setTimeout(() => skip('Vidéo indisponible, on passe à la suivante'), 800)
         }
       });
@@ -655,6 +655,15 @@ function loadYT() {
     sc.onerror = () => { ytReady = null; res(null); };
     document.head.appendChild(sc);
   });
+}
+/* Mode d'emploi : la vidéo dans une petite fenêtre par-dessus les autres applis */
+function pipHelp() {
+  openSheet(`<h3>Vidéo flottante</h3><p class="sub">Pour garder la vidéo en petit pendant que tu vas sur d'autres applis</p>
+    <div class="opts" style="color:var(--mute);line-height:1.5">
+    <p>1. Touche le bouton <b style="color:var(--ink)">plein écran</b> ⛶ en bas à droite de la vidéo.</p>
+    <p>2. Touche l'icône <b style="color:var(--ink)">image dans l'image</b> en haut à gauche, ou glisse vers le haut pour revenir à l'écran d'accueil.</p>
+    <p>La vidéo flotte alors par-dessus tes applis : tu peux la déplacer, l'agrandir ou la glisser sur le côté. Si l'icône n'apparaît pas, c'est que YouTube ne l'autorise pas pour cette vidéo.</p>
+    <button data-x style="color:var(--ink)">Compris</button></div>`);
 }
 /* Place la petite vidéo : dans le lecteur plein écran, ou en bas à droite */
 function placeYT() {
@@ -684,7 +693,7 @@ function skip(msg) {
   if (msg) toast(msg);
   next(true, true);
 }
-let bgNotice = false;
+let bgNotice = false, ytBg = false, pipTip = !!localStorage.getItem('echo-piptip');
 async function load(autoplay) {
   const t = current(); if (!t) return;
   state.history = [t, ...state.history.filter(x => x.id !== t.id)].slice(0, 20); persist();
@@ -695,7 +704,7 @@ async function load(autoplay) {
   // alors on lit l'extrait Deezer avec la balise audio (qui, elle, continue en arrière-plan).
   let viaAudio = offline || !t.yt;
   if (!offline && t.dz) {
-    if (document.hidden) {
+    if (document.hidden && !ytBg) {
       try { const fresh = await dz('track/' + t.dz); if (fresh && fresh.preview) t.preview = fresh.preview; } catch (e) {}
       if (t !== current()) return;
       if (!t.preview) return skip();
@@ -708,7 +717,7 @@ async function load(autoplay) {
       else if (t.preview) { t.audio = t.preview; toast(prefs.ytKey ? 'Extrait de 30 s (titre entier introuvable)' : 'Extrait de 30 s · ajoute ta clé YouTube pour les titres entiers'); }
       else return skip('Titre indisponible, on passe au suivant');
     } else viaAudio = false;
-  } else if (!offline && t.yt && document.hidden) return skip();
+  } else if (!offline && t.yt && document.hidden && !ytBg) return skip();
   t._audio = viaAudio;
   if (!viaAudio) {
     audio.pause();
@@ -718,6 +727,7 @@ async function load(autoplay) {
     if (t !== current()) return;
     const q = prefs.eco ? 'small' : 'default';
     if (autoplay) p.loadVideoById({ videoId: t.yt, suggestedQuality: q }); else p.cueVideoById({ videoId: t.yt, suggestedQuality: q });
+    if (!pipTip && !document.hidden) { pipTip = true; try { localStorage.setItem('echo-piptip', '1'); } catch (e) {} setTimeout(pipHelp, 1500); }
     try { p.setPlaybackQuality(q); } catch (e) {}
   } else {
     if (yt) try { yt.stopVideo(); } catch (e) {}
@@ -1273,6 +1283,7 @@ function renderPlayer() {
   $('#ffrom').textContent = t.album ? 'Album · ' + t.album : 'En lecture';
   $('#mpp').innerHTML = $('#pp').innerHTML = paused() ? I.play : I.pause;
   $('#full').classList.toggle('paused', paused());
+  $('#fpip').hidden = !isYT();
   const bg = tImg(t) || '';
   if ($('#fbg').dataset.src !== bg) { $('#fbg').dataset.src = bg; $('#fbg').style.backgroundImage = bg ? `url("${bg.replace(/"/g, '%22')}")` : ''; }
   const lk = isLiked(t);
@@ -1591,6 +1602,7 @@ $('#flike').onclick = () => current() && toggleLike(current());
 $('#mnext').onclick = () => next(false);
 $('#fmenu').onclick = () => current() && trackMenu(current());
 $('#fqueue').onclick = showQueue;
+$('#fpip').onclick = pipHelp;
 $('#fsleep').onclick = sleepMenu;
 $('#next').onclick = () => next(false);
 $('#prev').onclick = prev;
@@ -1627,7 +1639,7 @@ window.addEventListener('online', () => { toast('Réseau retrouvé'); cache.clea
 window.addEventListener('offline', () => { toast('Hors connexion : tes téléchargements restent disponibles'); markOff(); });
 function markOff() { for (const r of document.querySelectorAll('.row')) { const t = lists[r.dataset.l]?.[+r.dataset.i]; if (t) r.classList.toggle('off', !playable(t)); } }
 // Retour dans l'appli après une écoute en arrière-plan : on remet l'affichage à jour
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderPlayer(); markRows(); setPos(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { ytBg = false; renderPlayer(); markRows(); setPos(); } });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 render();
 }
