@@ -73,6 +73,7 @@ h2{font-size:22px;margin:26px 0 12px;line-height:1.1}
 .meta b{font-weight:500}
 .meta span{color:var(--mute);font-size:14px}
 .row.on .meta b{color:var(--acc)}
+.row.off{opacity:.38}
 .empty{color:var(--mute);padding:24px 0;text-align:center}
 .load{color:var(--mute);padding:40px 0;text-align:center}
 .search{width:100%;min-height:48px;border-radius:8px;border:0;background:var(--ink);color:#111;padding:0 14px;font-size:16px;margin:4px 0 8px}
@@ -233,7 +234,7 @@ const I = {
 };
 
 /* Réglages gardés sur le téléphone : ta clé YouTube et le mode économie */
-const prefs = { ytKey: '', eco: true };
+const prefs = { ytKey: '', eco: true, autoDl: true };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('echo-prefs') || '{}')); } catch (e) {}
 const savePrefs = () => { try { localStorage.setItem('echo-prefs', JSON.stringify(prefs)); } catch (e) {} };
 const IMG = () => prefs.eco ? 130 : 300;              // taille des pochettes Jamendo
@@ -283,12 +284,16 @@ const tracksOf = params => api('tracks/', { limit: 30, imagesize: IMG(), audiofo
    Deezer n'autorise pas fetch() depuis un autre site, alors on utilise
    la technique « JSONP » : on charge la réponse comme un petit script. */
 const DZG = [['116', 'Rap'], ['132', 'Pop'], ['165', 'R&B'], ['106', 'Électro'], ['197', 'Latino']];
-let jpN = 0;
+const dzWait = new Map();
+const hashStr = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
 function dz(path, params = {}) {
   const key = 'dz:' + path + JSON.stringify(params);
   if (cache.has(key)) return Promise.resolve(cache.get(key));
-  return new Promise((res, rej) => {
-    const cb = '__dz' + (++jpN), sc = document.createElement('script');
+  if (dzWait.has(key)) return dzWait.get(key);
+  // Le nom est toujours le même pour une même demande : la réponse gardée
+  // par le service worker fonctionne donc encore hors connexion.
+  const p = new Promise((res, rej) => {
+    const cb = '__dz' + hashStr(key), sc = document.createElement('script');
     const u = new URL('https://api.deezer.com/' + path);
     for (const [k, v] of Object.entries({ ...params, output: 'jsonp', callback: cb })) u.searchParams.set(k, v);
     const done = () => { clearTimeout(tm); delete window[cb]; sc.remove(); };
@@ -296,7 +301,9 @@ function dz(path, params = {}) {
     window[cb] = d => { done(); if (d && d.error) rej(new Error(d.error.message || 'Deezer')); else { cache.set(key, d); res(d); } };
     sc.onerror = () => { done(); rej(new Error('réseau')); };
     sc.src = u.toString(); document.head.appendChild(sc);
-  });
+  }).finally(() => dzWait.delete(key));
+  dzWait.set(key, p);
+  return p;
 }
 /* Transforme un titre Deezer en objet simple pour l'appli */
 const dzT = (r, alb) => {
@@ -403,6 +410,7 @@ async function download(t, quiet) {
   if (isDl(t) || downloading.has(t.id)) return true;
   if (!t.dl) { if (!quiet) toast('L\'artiste n\'autorise pas le téléchargement de ce titre'); return false; }
   downloading.add(t.id);
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
   try {
     const r = await fetch(t.dlUrl); if (!r.ok) throw new Error(r.status);
     const blob = await r.blob();
@@ -435,14 +443,51 @@ function parseName(n) {
   const p = n.split(' - ');
   return p.length > 1 ? { artist: p[0].trim(), title: p.slice(1).join(' - ').trim() } : { artist: 'Mes fichiers', title: n.trim() };
 }
+/* Lit les étiquettes ID3 d'un MP3 (titre, artiste, album, pochette) */
+async function readTags(f) {
+  try {
+    const h = new Uint8Array(await f.slice(0, 10).arrayBuffer());
+    if (h[0] !== 73 || h[1] !== 68 || h[2] !== 51) return {};          // « ID3 »
+    const ver = h[3], size = (h[6] << 21) | (h[7] << 14) | (h[8] << 7) | h[9];
+    const b = new Uint8Array(await f.slice(10, 10 + Math.min(size, 4e6)).arrayBuffer());
+    const out = {}, txt = (enc, d) => {
+      const lbl = enc === 0 ? 'latin1' : enc === 3 ? 'utf-8' : enc === 2 ? 'utf-16be' : 'utf-16';
+      return new TextDecoder(lbl).decode(d).replace(/\0+$/, '').split('\0')[0].trim();
+    };
+    let i = (h[5] & 0x40) && ver > 2 ? 4 + ((b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]) >>> 0) * (ver === 3 ? 1 : 0) : 0;
+    const idL = ver === 2 ? 3 : 4, hdL = ver === 2 ? 6 : 10;
+    while (i + hdL < b.length) {
+      const id = String.fromCharCode(...b.slice(i, i + idL));
+      if (!/^[A-Z0-9]+$/.test(id)) break;
+      const n = ver === 2 ? (b[i + 3] << 16 | b[i + 4] << 8 | b[i + 5])
+        : ver === 4 ? ((b[i + 4] << 21) | (b[i + 5] << 14) | (b[i + 6] << 7) | b[i + 7])
+        : ((b[i + 4] << 24 | b[i + 5] << 16 | b[i + 6] << 8 | b[i + 7]) >>> 0);
+      const d = b.slice(i + hdL, i + hdL + n); i += hdL + n;
+      const k = { TIT2: 'title', TT2: 'title', TPE1: 'artist', TP1: 'artist', TALB: 'album', TAL: 'album' }[id];
+      if (k && d.length > 1) out[k] = txt(d[0], d.slice(1));
+      else if ((id === 'APIC' || id === 'PIC') && !out.img && d.length > 10) {
+        let j = 1, mime = 'image/jpeg';
+        if (id === 'APIC') { const e = d.indexOf(0, 1); mime = String.fromCharCode(...d.slice(1, e)) || mime; j = e + 1; } else j = 4;
+        j++;                                                             // type d'image
+        if (d[0] === 1 || d[0] === 2) { while (j + 1 < d.length && (d[j] || d[j + 1])) j += 2; j += 2; }
+        else { while (j < d.length && d[j]) j++; j++; }
+        if (!mime.includes('/')) mime = 'image/' + mime.toLowerCase().replace('jpg', 'jpeg');
+        out.img = new Blob([d.slice(j)], { type: mime });
+      }
+    }
+    return out;
+  } catch (e) { return {}; }
+}
 async function importFiles(files) {
   let n = 0;
+  toast('Import en cours…');
   for (const f of files) {
-    if (!f.type.startsWith('audio') && !/\.(mp3|m4a|aac|wav|flac|ogg)$/i.test(f.name)) continue;
-    const m = parseName(f.name);
-    const t = { id: 'f' + uid(), title: m.title, artist: m.artist, album: 'Mes fichiers', image: '', audio: '', dl: false, duration: 0, local: true };
-    try { await idb('readwrite', st => st.put({ audio: f, img: null }, t.id)); state.downloads.push(t); n++; } catch (e) {}
+    if (!f.type.startsWith('audio') && !/\.(mp3|m4a|aac|wav|flac|ogg|opus)$/i.test(f.name)) continue;
+    const m = parseName(f.name), tg = await readTags(f);
+    const t = { id: 'f' + uid(), title: tg.title || m.title, artist: tg.artist || m.artist, album: tg.album || 'Mes fichiers', image: '', audio: '', dl: false, duration: 0, local: true };
+    try { await idb('readwrite', st => st.put({ audio: f, img: tg.img || null }, t.id)); state.downloads.push(t); n++; } catch (e) {}
   }
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
   persist(); render();
   toast(n ? plural(n, 'titre') + ' importé' + (n > 1 ? 's' : '') : 'Aucun fichier audio trouvé');
 }
@@ -450,13 +495,18 @@ const importBtn = '<label class="libitem" for="imp" style="cursor:pointer"><span
 const offFile = id => idb('readonly', st => st.get(id)).catch(() => null);
 /* Remplace les pochettes en ligne par celles enregistrées quand on est hors connexion */
 const blobUrls = new Map();
+async function offImg(id) {
+  if (!blobUrls.has(id)) { const f = await offFile(id); blobUrls.set(id, f && f.img ? URL.createObjectURL(f.img) : ''); }
+  return blobUrls.get(id);
+}
 async function fixOfflineImages() {
   for (const img of document.querySelectorAll('img[data-tid]')) {
-    if (img.complete && img.naturalWidth) continue;
-    const id = img.dataset.tid;
+    const id = img.dataset.tid, ph = img.dataset.ph;
+    if (!ph && img.complete && img.naturalWidth) continue;
     if (!state.downloads.some(x => x.id === id)) continue;
-    if (!blobUrls.has(id)) { const f = await offFile(id); blobUrls.set(id, f && f.img ? URL.createObjectURL(f.img) : ''); }
-    if (blobUrls.get(id)) img.src = blobUrls.get(id);
+    const u = await offImg(id);
+    if (u) { img.src = u; delete img.dataset.ph; }
+    else if (ph) { const cv = img.parentNode; if (cv) cv.textContent = (cv.dataset.ch || '?')[0]; }
   }
 }
 
@@ -466,7 +516,7 @@ async function fixOfflineImages() {
    et le lecteur officiel YouTube.
    ========================================================= */
 let yt = null, ytReady = null, ytState = -1;
-const isYT = () => !!(current() && current().yt);
+const isYT = () => !!(current() && current().yt && !current()._audio);
 const paused = () => isYT() ? !(ytState === 1 || ytState === 3) : audio.paused;
 const curTime = () => isYT() ? (yt?.getCurrentTime?.() || 0) : audio.currentTime;
 const dur = () => isYT() ? (yt?.getDuration?.() || 0) : audio.duration;
@@ -481,8 +531,8 @@ function loadYT() {
         playerVars: { playsinline: 1, rel: 0, controls: 0 },
         events: {
           onReady: () => res(yt),
-          onStateChange: e => { ytState = e.data; if (e.data === 0) next(true); renderPlayer(); markRows(); },
-          onError: () => { toast('Vidéo indisponible, on passe à la suivante'); setTimeout(() => next(true), 800); }
+          onStateChange: e => { ytState = e.data; if (e.data === 1) skips = 0; if (e.data === 0) next(true); renderPlayer(); markRows(); setPos(); },
+          onError: () => setTimeout(() => skip('Vidéo indisponible, on passe à la suivante'), 800)
         }
       });
     };
@@ -507,71 +557,130 @@ function playList(list, i, from) {
   if (!list || !list.length) return;
   state.queue = list.slice(); state.qi = i; state.from = from || ''; load(true);
 }
-let audioUrl = null;
+let audioUrl = null, skips = 0;
+/* Peut-on écouter ce titre maintenant ? (hors connexion : seulement les téléchargés) */
+const playable = t => isDl(t) || navigator.onLine;
+/* Titre impossible à lire : on passe au suivant, sans tourner en rond */
+function skip(msg) {
+  if (++skips > state.queue.length) {
+    skips = 0; pauseNow();
+    toast(navigator.onLine ? 'Aucun titre écoutable dans cette liste' : 'Hors connexion : aucun titre téléchargé dans cette liste');
+    renderPlayer(); return;
+  }
+  if (msg) toast(msg);
+  next(true, true);
+}
+let bgNotice = false;
 async function load(autoplay) {
   const t = current(); if (!t) return;
   state.history = [t, ...state.history.filter(x => x.id !== t.id)].slice(0, 20); persist();
-  if (t.dz && !t.yt) {
-    const vid = await resolveYT(t);
-    if (t !== current()) return;
-    if (vid) persist();
-    else if (t.preview) { t.audio = t.preview; toast(prefs.ytKey ? 'Extrait de 30 s (titre entier introuvable)' : 'Extrait de 30 s · ajoute ta clé YouTube pour les titres entiers'); }
-  }
-  if (t.yt) {
+  const offline = isDl(t);
+  if (!offline && !navigator.onLine) return skip('Pas de réseau : ce titre n\'est pas téléchargé');
+  // Écran verrouillé ou appli en arrière-plan : le lecteur YouTube ne peut pas jouer,
+  // alors on lit l'extrait Deezer avec la balise audio (qui, elle, continue en arrière-plan).
+  let viaAudio = offline || !t.yt;
+  if (!offline && t.dz) {
+    if (document.hidden) {
+      try { const fresh = await dz('track/' + t.dz); if (fresh && fresh.preview) t.preview = fresh.preview; } catch (e) {}
+      if (t !== current()) return;
+      if (!t.preview) return skip();
+      t.audio = t.preview; viaAudio = true;
+      if (!bgNotice) { bgNotice = true; toast('Arrière-plan : extraits de 30 s (YouTube ne joue qu\'appli ouverte)'); }
+    } else if (!t.yt) {
+      const vid = await resolveYT(t);
+      if (t !== current()) return;
+      if (vid) { persist(); viaAudio = false; }
+      else if (t.preview) { t.audio = t.preview; toast(prefs.ytKey ? 'Extrait de 30 s (titre entier introuvable)' : 'Extrait de 30 s · ajoute ta clé YouTube pour les titres entiers'); }
+      else return skip('Titre indisponible, on passe au suivant');
+    } else viaAudio = false;
+  } else if (!offline && t.yt && document.hidden) return skip();
+  t._audio = viaAudio;
+  if (!viaAudio) {
     audio.pause();
-    if (!navigator.onLine) { toast('Pas de réseau : YouTube a besoin d\'internet'); return next(true); }
     placeYT();
     const p = await loadYT();
-    if (!p) { toast('Impossible de charger YouTube'); return; }
+    if (!p) return skip('Impossible de charger YouTube');
     if (t !== current()) return;
     const q = prefs.eco ? 'small' : 'default';
     if (autoplay) p.loadVideoById({ videoId: t.yt, suggestedQuality: q }); else p.cueVideoById({ videoId: t.yt, suggestedQuality: q });
     try { p.setPlaybackQuality(q); } catch (e) {}
   } else {
-  if (yt) try { yt.stopVideo(); } catch (e) {}
-  ytState = -1; placeYT();
-  if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
-  const f = isDl(t) ? await offFile(t.id) : null;
-  if (t !== current()) return;               // on a changé de titre pendant ce temps
-  if (f && f.audio) audio.src = audioUrl = URL.createObjectURL(f.audio);
-  else if (!navigator.onLine) { toast('Pas de réseau : ce titre n\'est pas téléchargé'); return next(true); }
-  else audio.src = t.audio;
-  if (autoplay) audio.play().catch(() => toast('Touche lecture pour démarrer'));
+    if (yt) try { yt.stopVideo(); } catch (e) {}
+    ytState = -1; placeYT();
+    const f = offline ? await offFile(t.id) : null;
+    if (t !== current()) return;               // on a changé de titre pendant ce temps
+    if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
+    if (f && f.audio) audio.src = audioUrl = URL.createObjectURL(f.audio);
+    else if (!navigator.onLine) return skip('Fichier introuvable sur le téléphone');
+    else audio.src = t.audio;
+    if (autoplay) audio.play().catch(() => toast('Touche lecture pour démarrer'));
   }
-  try {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album,
-      artwork: t.image ? [{ src: t.image, sizes: '300x300', type: 'image/jpeg' }] : [] });
-  } catch (e) {}
+  setMeta(t);
   markRows(); renderPlayer();
 }
-function next(auto) {
+/* Carte « En lecture » de l'écran verrouillé et du Centre de contrôle */
+async function setMeta(t) {
+  if (!('mediaSession' in navigator)) return;
+  let art = prefs.eco && t.image ? t.image : (t.image || '');
+  if (isDl(t)) { const u = await offImg(t.id); if (u) art = u; else if (!navigator.onLine) art = ''; }
+  if (t !== current()) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || '',
+      artwork: art ? [{ src: art, sizes: '512x512' }, { src: art, sizes: '300x300' }] : [{ src: 'icon.png', sizes: '512x512', type: 'image/png' }] });
+  } catch (e) {}
+}
+function setPos() {
+  try {
+    const d = dur();
+    if (d && isFinite(d)) navigator.mediaSession.setPositionState({ duration: d, position: Math.min(Math.max(curTime(), 0), d), playbackRate: 1 });
+    navigator.mediaSession.playbackState = current() ? (paused() ? 'paused' : 'playing') : 'none';
+  } catch (e) {}
+}
+function next(auto, skipping) {
   if (!state.queue.length) return;
-  if (auto && state.repeat === 'one') { seekTo(0); playNow(); return; }
+  if (auto && !skipping && state.repeat === 'one') { seekTo(0); playNow(); return; }
   if (state.shuffle && state.queue.length > 1) {
     let r; do r = Math.floor(Math.random() * state.queue.length); while (r === state.qi);
     state.qi = r;
   } else if (state.qi < state.queue.length - 1) state.qi++;
-  else if (!auto || state.repeat === 'all') state.qi = 0;
-  else return;
+  else if (!auto || state.repeat === 'all' || skipping && state.repeat === 'one') state.qi = 0;
+  else { skips = 0; return; }
+  // Hors connexion, on saute directement les titres non téléchargés
+  if (!navigator.onLine && !state.shuffle) {
+    for (let n = 0; n < state.queue.length && !playable(current()); n++) state.qi = (state.qi + 1) % state.queue.length;
+  }
   load(true);
 }
 function prev() {
   if (curTime() > 3 || state.qi <= 0) { seekTo(0); return; }
-  state.qi--; load(true);
+  state.qi--;
+  if (!navigator.onLine) while (state.qi > 0 && !playable(current())) state.qi--;
+  load(true);
 }
 function toggle() { if (current()) paused() ? playNow() : pauseNow(); }
-try {
-  navigator.mediaSession.setActionHandler('play', playNow);
-  navigator.mediaSession.setActionHandler('pause', pauseNow);
-  navigator.mediaSession.setActionHandler('nexttrack', () => next(false));
-  navigator.mediaSession.setActionHandler('previoustrack', prev);
-} catch (e) {}
+const ms = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch (e) {} };
+if ('mediaSession' in navigator) {
+  ms('play', playNow);
+  ms('pause', pauseNow);
+  ms('stop', pauseNow);
+  ms('nexttrack', () => next(false));
+  ms('previoustrack', prev);
+  ms('seekto', d => { if (d.seekTime != null) { seekTo(d.seekTime); setPos(); } });
+  ms('seekbackward', d => { seekTo(Math.max(0, curTime() - (d.seekOffset || 10))); setPos(); });
+  ms('seekforward', d => { seekTo(Math.min(dur() || 0, curTime() + (d.seekOffset || 10))); setPos(); });
+}
 
 /* =========================================================
    5. MORCEAUX D'AFFICHAGE
    ========================================================= */
 const cover = (img, label, round, tid) => `<span class="cv${round ? ' round' : ''}" style="--h:${hue(label)}">${img ? `<img src="${esc(img)}" alt="" loading="lazy"${tid ? ` data-tid="${esc(tid)}"` : ''}>` : esc(String(label || '?')[0])}</span>`;
-const tCover = t => cover(prefs.eco && t.thumbS ? t.thumbS : t.image, t.title, false, t.id);
+const PH = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const tCover = t => {
+  const im = prefs.eco && t.thumbS ? t.thumbS : t.image;
+  // Fichier importé : sa pochette (lue dans le MP3) est sur le téléphone
+  if (!im && isDl(t)) return cover(PH, t.title, false, t.id).replace('<span ', `<span data-ch="${esc(String(t.title || '?')[0])}" `).replace('<img ', '<img data-ph="1" ');
+  return cover(im, t.title, false, t.id);
+};
 const dlMark = '<svg viewBox="0 0 24 24" style="width:14px;height:14px;color:var(--acc);vertical-align:-2px;margin-right:4px"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 5h2v6l2.5-2.5 1.4 1.4L12 16.8l-4.9-4.9 1.4-1.4L11 13z"/></svg>';
 const likedCover = '<span class="cv" style="--h:250">' + I.heart + '</span>';
 /* Mosaïque de 4 pochettes, comme une playlist dans les applis de streaming */
@@ -587,7 +696,7 @@ function rows(list, key, emptyText) {
   if (!list.length) return `<p class="empty">${emptyText}</p>`;
   const cur = current();
   return `<ul id="list">${list.map((t, i) => `
-    <li class="row${cur && cur.id === t.id ? ' on' : ''}" data-l="${key}" data-i="${i}">
+    <li class="row${cur && cur.id === t.id ? ' on' : ''}${playable(t) ? '' : ' off'}" data-l="${key}" data-i="${i}">
       <span data-act="play">${tCover(t)}</span>
       <div class="meta" data-act="play"><b>${esc(t.title)}</b><span>${isDl(t) ? dlMark : ''}${esc(t.artist)}</span></div>
       <button class="ic${isLiked(t) ? ' liked' : ''}" data-act="like" aria-label="Aimer">${isLiked(t) ? I.heart : I.heartO}</button>
@@ -626,7 +735,8 @@ const errorMsg = () => `<p class="empty">${navigator.onLine ? 'Impossible de joi
    ========================================================= */
 const pages = {
   async home() {
-    if (!navigator.onLine && state.chip !== 'dl') state.chip = 'dl';
+    // Sans réseau, on ouvre sur les téléchargements (les autres onglets restent accessibles s'ils ont déjà été vus)
+    if (!navigator.onLine && !state.offChip) { state.offChip = true; state.chip = 'dl'; }
     $('#ttl').textContent = '';
     const chips = [['all', 'Tout'], ...DZG.map(([id, n]) => ['g' + id, n]), ['pls', 'Playlists'], ['dl', 'Téléchargés'], ['disco', 'Jamendo']];
     $('#ttl').innerHTML = `<div class="chips">${chips.map(([k, n]) => `<button data-chip="${k}" class="${state.chip === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
@@ -907,6 +1017,7 @@ function renderPlayer() {
   $('#rep').classList.toggle('on', state.repeat !== 'off');
   $('#rep').setAttribute('aria-label', { off: 'Répéter : non', all: 'Répéter : tout', one: 'Répéter : ce titre' }[state.repeat]);
   $('#rep').style.opacity = state.repeat === 'one' ? .6 : 1;
+  fixOfflineImages();
 }
 function openFull() { $('#full').setAttribute('aria-hidden', 'false'); setTimeout(placeYT, 330); }
 function closeFull() { $('#full').setAttribute('aria-hidden', 'true'); placeYT(); }
@@ -926,7 +1037,7 @@ function askName(title, value, cb) {
 }
 function toggleLike(t) {
   if (isLiked(t)) { state.liked = state.liked.filter(x => x.id !== t.id); toast('Retiré des titres aimés'); }
-  else { state.liked.push(t); toast('Ajouté aux titres aimés'); }
+  else { state.liked.push(t); toast('Ajouté aux titres aimés'); autoSave([t]); }
   persist(); renderPlayer();
   if (view().t === 'liked') render(); else
     for (const r of document.querySelectorAll('.row')) {
@@ -947,20 +1058,47 @@ function trackMenu(t) {
     ${inPl ? '<button data-rmpl class="danger">Retirer de cette playlist</button>' : ''}
     <button data-x>Fermer</button></div>`);
 }
+/* Tout ce qui est aimé ou dans une playlist, et qui peut se télécharger */
+const savable = () => { const m = new Map(); for (const t of [...state.liked, ...state.playlists.flatMap(p => p.tracks)]) if (t.dl && !isDl(t)) m.set(t.id, t); return [...m.values()]; };
+let saveChain = Promise.resolve();   // un téléchargement à la fois, en tâche de fond
+function autoSave(list) {
+  if (!prefs.autoDl) return;
+  for (const t of list) if (t.dl && !isDl(t)) saveChain = saveChain.then(() => navigator.onLine && download(t, true)).then(ok => { if (ok) { markRows(); if (view().t === 'dl') render(); } }).catch(() => {});
+}
+async function saveAll(quiet) {
+  const todo = savable();
+  if (!todo.length) { if (!quiet) toast('Tout est déjà téléchargé'); return; }
+  if (!navigator.onLine) { if (!quiet) toast('Il faut du réseau pour télécharger'); return; }
+  await downloadAll(todo);
+}
+async function showStorage() {
+  const el = $('#stor'); if (!el) return;
+  const left = savable().length;
+  let txt = plural(state.downloads.length, 'titre') + ' sur le téléphone' + (left ? ' · ' + left + ' à télécharger' : '');
+  try { const e = await navigator.storage.estimate(); if (e.usage) txt += ' · ' + Math.round(e.usage / 1048576) + ' Mo utilisés'; } catch (e) {}
+  el.textContent = txt;
+}
 function settings() {
   openSheet(`<h3>Réglages</h3><p class="sub">Ta clé YouTube reste uniquement sur ce téléphone.</p>
     <form id="sf"><input id="yk" value="${esc(prefs.ytKey)}" placeholder="Colle ta clé API YouTube" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
     <label class="sw"><input type="checkbox" id="eco" ${prefs.eco ? 'checked' : ''}>Économie de données : petites images, son Jamendo plus léger, vidéo YouTube en petite taille</label>
+    <label class="sw"><input type="checkbox" id="adl" ${prefs.autoDl ? 'checked' : ''}>Télécharger automatiquement les titres que j'aime ou que j'ajoute à une playlist (Jamendo), pour les écouter sans réseau et écran verrouillé</label>
+    <div class="acts" style="justify-content:flex-start"><button type="button" class="btn" id="saveall">Tout télécharger maintenant</button></div>
+    <p class="sub" id="stor" style="margin-top:8px"></p>
+    <p class="sub" style="margin-top:8px;line-height:1.45">Écran verrouillé et sans réseau : tes téléchargements, tes fichiers importés et Jamendo jouent normalement. Les titres YouTube ne peuvent ni se télécharger ni jouer écran éteint (règles de YouTube) : en arrière-plan, Écho lit l'extrait de 30 s à la place.</p>
     <div class="acts"><button type="button" class="btn" data-x>Annuler</button><button class="btn pri">Enregistrer</button></div></form>`);
+  showStorage();
+  $('#saveall').onclick = () => { closeSheet(); saveAll(); };
   $('#sf').onsubmit = e => {
     e.preventDefault();
-    prefs.ytKey = $('#yk').value.trim(); prefs.eco = $('#eco').checked; savePrefs();
+    prefs.ytKey = $('#yk').value.trim(); prefs.eco = $('#eco').checked; prefs.autoDl = $('#adl').checked; savePrefs();
+    if (prefs.autoDl) saveAll(true);
     if (prefs.ytKey) state.src = 'yt';
     closeSheet(); cache.clear(); render(); placeYT(); toast('Réglages enregistrés');
   };
 }
 $('#gear').onclick = settings;
-$('#imp').onchange = e => { importFiles(e.target.files); e.target.value = ''; };
+$('#imp').onchange = e => { importFiles([...e.target.files]); e.target.value = ''; };
 $('#ttl').onclick = e => { const b = e.target.closest('[data-chip]'); if (b) { state.chip = b.dataset.chip; render(); scrollTo(0, 0); } };
 
 /* Écouter sur un casque ou une enceinte */
@@ -1002,7 +1140,7 @@ $('#mdev').onclick = $('#fdev').onclick = devices;
 function newPlaylist(first) {
   askName('Nouvelle playlist', '', name => {
     const p = { id: uid(), name, tracks: first ? [first] : [] };
-    state.playlists.push(p); persist();
+    state.playlists.push(p); persist(); if (first) autoSave([first]);
     toast('Playlist « ' + name + ' » créée');
     if (first) render(); else go('pl', p.id);
   });
@@ -1061,7 +1199,7 @@ $('#sheet').onclick = e => {
   if (d.addto) {
     const target = plById(d.addto);
     if (!target.tracks.some(x => x.id === t.id)) target.tracks.push(t);
-    persist(); closeSheet(); toast('Ajouté à « ' + target.name + ' »');
+    persist(); closeSheet(); toast('Ajouté à « ' + target.name + ' »'); autoSave([t]);
     if (v.t === 'pl' || v.t === 'lib') render();
   }
   else if ('newplt' in d) newPlaylist(t);
@@ -1103,17 +1241,22 @@ function tick() {
   seek.value = pct * 10; paint(seek);
   $('#tcur').textContent = fmt(c); $('#tdur').textContent = fmt(d);
 }
-audio.onplay = audio.onpause = () => { renderPlayer(); markRows(); };
+audio.onplay = audio.onpause = () => { renderPlayer(); markRows(); setPos(); };
+audio.onplaying = () => { skips = 0; setPos(); };
+audio.onloadedmetadata = audio.onseeked = setPos;
 audio.onended = () => next(true);
-audio.onerror = () => { if (current() && !isYT() && audio.getAttribute('src')) { toast('Titre indisponible, on passe au suivant'); setTimeout(() => next(true), 800); } };
+audio.onerror = () => { if (current() && !isYT() && audio.getAttribute('src')) setTimeout(() => skip('Titre indisponible, on passe au suivant'), document.hidden ? 0 : 800); };
 
 document.addEventListener('keydown', e => {
   if (e.code === 'Space' && !e.target.closest('input,button,textarea')) { e.preventDefault(); toggle(); }
   if (e.key === 'Escape') { closeSheet(); closeFull(); }
 });
 
-window.addEventListener('online', () => { toast('Réseau retrouvé'); cache.clear(); });
-window.addEventListener('offline', () => toast('Hors connexion : seuls les téléchargements sont disponibles'));
+window.addEventListener('online', () => { toast('Réseau retrouvé'); cache.clear(); markOff(); autoSave(savable()); });
+window.addEventListener('offline', () => { toast('Hors connexion : tes téléchargements restent disponibles'); markOff(); });
+function markOff() { for (const r of document.querySelectorAll('.row')) { const t = lists[r.dataset.l]?.[+r.dataset.i]; if (t) r.classList.toggle('off', !playable(t)); } }
+// Retour dans l'appli après une écoute en arrière-plan : on remet l'affichage à jour
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderPlayer(); markRows(); setPos(); } });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 render();
 }
