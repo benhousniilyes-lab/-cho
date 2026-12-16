@@ -11,6 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Écho">
 <meta name="theme-color" content="#0b0b0d">
 <link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.png">
 <style>
 /* ===== Couleurs et règles communes =====
@@ -46,6 +47,8 @@ header h1{font-size:34px;line-height:1.1;margin:0;flex:1;font-weight:800;letter-
 .cv img{width:100%;height:100%;object-fit:cover;display:block}
 .cv svg{width:45%;height:45%}
 .cv.round{border-radius:50%}
+.cv{position:relative}
+.mixlbl{position:absolute;left:0;right:0;bottom:0;padding:22px 10px 8px;font-style:normal;font-size:17px;font-weight:800;text-transform:none;text-align:left;color:#fff;background:linear-gradient(transparent,hsl(var(--h) 80% 40% / .95))}
 .cv.mosaic{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;place-items:stretch}
 
 /* Titres de sections : « Écoutés récemment › » */
@@ -97,6 +100,16 @@ h2.first{margin-top:6px}
 .row .ic.liked{color:var(--acc)}
 .row.on .meta b{color:var(--acc)}
 .row.off{opacity:.38}
+.row .ic.add{color:var(--ink);background:var(--panel2);width:32px;height:32px}
+.qrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:4px 0}
+.qrow .cv{width:44px;height:44px}
+.qrow .meta{border:0}
+.qhead{font-size:13px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin:14px 0 4px}
+.fbot{gap:28px}
+.fbot .ic.on{color:var(--acc)}
+.recap{border-radius:22px;padding:22px;margin:4px 0 8px;background:linear-gradient(150deg,#ff375f,#7a2cff);text-align:left}
+.recap b{display:block;font-size:52px;line-height:1;font-weight:800;letter-spacing:-.04em}
+.recap span{font-size:15px;opacity:.85}
 .empty{color:var(--mute);padding:24px 0;text-align:center}
 .load{color:var(--mute);padding:40px 0;text-align:center}
 
@@ -270,7 +283,7 @@ input[type=range]::-moz-range-thumb{width:7px;height:7px;border:0;background:tra
     <button class="ic" id="next" aria-label="Suivant"><svg viewBox="0 0 24 24"><path d="M2.5 6.2v11.6c0 .8.9 1.3 1.6.8L12 13.2v4.6c0 .8.9 1.3 1.6.8l8.3-5.8c.6-.4.6-1.2 0-1.6l-8.3-5.8c-.7-.5-1.6 0-1.6.8v4.6L4.1 5.4c-.7-.5-1.6 0-1.6.8z"/></svg></button>
     <button class="ic" id="rep" aria-label="Répéter"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg></button>
   </div>
-  <div class="fbot"><button class="ic" id="fdev" aria-label="Écouter sur un appareil"><svg viewBox="0 0 24 24"><path d="M6.3 20.5h11.4L12 14.3zM12 3a9 9 0 0 0-6.4 15.4l1.4-1.5a7 7 0 1 1 10 0l1.4 1.5A9 9 0 0 0 12 3z"/></svg></button></div>
+  <div class="fbot"><button class="ic" id="fsleep" aria-label="Minuteur de sommeil"><svg viewBox="0 0 24 24"><path d="M14.5 2.5a9.5 9.5 0 1 0 7 15.9A8 8 0 0 1 14.5 2.5zM8 4h4v1.5L9.8 8H12v1.5H8V8l2.2-2.5H8z"/></svg></button><button class="ic" id="fdev" aria-label="Écouter sur un appareil"><svg viewBox="0 0 24 24"><path d="M6.3 20.5h11.4L12 14.3zM12 3a9 9 0 0 0-6.4 15.4l1.4-1.5a7 7 0 1 1 10 0l1.4 1.5A9 9 0 0 0 12 3z"/></svg></button><button class="ic" id="fqueue" aria-label="À suivre"><svg viewBox="0 0 24 24"><path d="M3 5h14v2H3zm0 4h14v2H3zm0 4h8v2H3zm11 0 7 4.5-7 4.5z"/></svg></button></div>
 </section>
 
 <input id="imp" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg" multiple hidden>
@@ -311,6 +324,14 @@ const I = {
   album: '<svg viewBox="0 0 24 24"><path d="M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 2v16h12V4zm6 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 4a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>',
   note: '<svg viewBox="0 0 24 24"><path d="M19 3v12.5a3.5 3.5 0 1 1-2-3.2V7.3L9 9v8.5A3.5 3.5 0 1 1 7 14.3V5.4z"/></svg>',
   dl: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm1 3v6.2l2.3-2.3 1.4 1.4L12 17l-4.7-4.7 1.4-1.4 2.3 2.3V7z"/></svg>',
+  qnext: '<svg viewBox="0 0 24 24"><path d="M3 5h12v2H3zm0 4h12v2H3zm0 4h8v2H3zm12 0v8l6-4z"/></svg>',
+  qadd: '<svg viewBox="0 0 24 24"><path d="M3 5h12v2H3zm0 4h12v2H3zm0 4h8v2H3zm14 0h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/></svg>',
+  radio: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.4"/><path d="M8.1 8.1a5.5 5.5 0 0 0 0 7.8l-1.3 1.3a7.4 7.4 0 0 1 0-10.4zm7.8 0 1.3-1.3a7.4 7.4 0 0 1 0 10.4l-1.3-1.3a5.5 5.5 0 0 0 0-7.8z"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><path d="M12 2.5 16.5 7l-1.4 1.4L13 6.3V15h-2V6.3L8.9 8.4 7.5 7zM5 11h3v2H6v7h12v-7h-2v-2h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M12 5l7 7-1.4 1.4L13 8.8V19h-2V8.8l-4.6 4.6L5 12z"/></svg>',
+  down: '<svg viewBox="0 0 24 24"><path d="M12 19l-7-7 1.4-1.4 4.6 4.6V5h2v10.2l4.6-4.6L19 12z"/></svg>',
+  close: '<svg viewBox="0 0 24 24"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6 10.6 12 5 6.4z"/></svg>',
+  chart: '<svg viewBox="0 0 24 24"><path d="M4 20V10h3v10zm6.5 0V4h3v16zM17 20v-7h3v7z"/></svg>',
   imp: '<svg viewBox="0 0 24 24"><path d="M4 4h6l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm7 5v4H8l4 4 4-4h-3V9z"/></svg>'
 };
 
@@ -486,6 +507,18 @@ async function idb(mode, fn) {
   });
 }
 const isDl = t => state.downloads.some(x => x.id === t.id);
+/* Récap : combien de fois tu as écouté chaque titre */
+let stats = { since: Date.now(), plays: {} };
+try { stats = { ...stats, ...JSON.parse(localStorage.getItem('echo-stats') || '{}') }; } catch (e) {}
+let toCount = null;
+const countNow = () => { if (toCount && toCount === current()) { countPlay(toCount); toCount = null; } };
+function countPlay(t) {
+  const e = stats.plays[t.id] || { t: { ...t, _audio: undefined }, n: 0 };
+  e.n++; e.last = Date.now(); stats.plays[t.id] = e;
+  const ks = Object.keys(stats.plays);
+  if (ks.length > 600) { ks.sort((a, b) => stats.plays[a].n - stats.plays[b].n || stats.plays[a].last - stats.plays[b].last); delete stats.plays[ks[0]]; }
+  try { localStorage.setItem('echo-stats', JSON.stringify(stats)); } catch (e) {}
+}
 const downloading = new Set();
 async function download(t, quiet) {
   if (isDl(t) || downloading.has(t.id)) return true;
@@ -612,7 +645,7 @@ function loadYT() {
         playerVars: { playsinline: 1, rel: 0, controls: 0 },
         events: {
           onReady: () => res(yt),
-          onStateChange: e => { ytState = e.data; if (e.data === 1) skips = 0; if (e.data === 0) next(true); renderPlayer(); markRows(); setPos(); },
+          onStateChange: e => { ytState = e.data; if (e.data === 1) { skips = 0; countNow(); } if (e.data === 0) next(true); renderPlayer(); markRows(); setPos(); },
           onError: () => setTimeout(() => skip('Vidéo indisponible, on passe à la suivante'), 800)
         }
       });
@@ -655,6 +688,7 @@ let bgNotice = false;
 async function load(autoplay) {
   const t = current(); if (!t) return;
   state.history = [t, ...state.history.filter(x => x.id !== t.id)].slice(0, 20); persist();
+  toCount = t;                               // compté quand la musique démarre vraiment
   const offline = isDl(t);
   if (!offline && !navigator.onLine) return skip('Pas de réseau : ce titre n\'est pas téléchargé');
   // Écran verrouillé ou appli en arrière-plan : le lecteur YouTube ne peut pas jouer,
@@ -719,6 +753,7 @@ function setPos() {
 }
 function next(auto, skipping) {
   if (!state.queue.length) return;
+  if (auto && sleepEnd) { sleepEnd = false; pauseNow(); seekTo(0); toast('Bonne nuit 🌙'); renderPlayer(); return; }
   if (auto && !skipping && state.repeat === 'one') { seekTo(0); playNow(); return; }
   if (state.shuffle && state.queue.length > 1) {
     let r; do r = Math.floor(Math.random() * state.queue.length); while (r === state.qi);
@@ -775,7 +810,7 @@ const plCover = p => mosaic(p.tracks, p.name);
 const sec = (title, go, id) => go ? `<h2><button data-go="${go}" data-id="${esc(id || '')}">${title}${I.chev}</button></h2>` : `<h2>${title}</h2>`;
 
 /* Liste de titres ; cls = 'cols' pour des colonnes de 4 qui défilent */
-function rows(list, key, emptyText, cls) {
+function rows(list, key, emptyText, cls, add) {
   lists[key] = list;
   if (!list.length) return emptyText ? `<p class="empty">${emptyText}</p>` : '';
   const cur = current();
@@ -783,7 +818,7 @@ function rows(list, key, emptyText, cls) {
     <li class="row${cur && cur.id === t.id ? ' on' : ''}${playable(t) ? '' : ' off'}" data-l="${key}" data-i="${i}">
       <span data-act="play">${tCover(t)}</span>
       <div class="meta" data-act="play"><b>${esc(t.title)}</b><span>${isDl(t) ? dlMark : ''}${esc(t.artist)}</span></div>
-      ${cls ? '' : `<button class="ic${isLiked(t) ? ' liked' : ''}" data-act="like" aria-label="Aimer">${isLiked(t) ? I.heart : I.heartO}</button>`}
+      ${add ? `<button class="ic add" data-act="add" aria-label="Ajouter à la playlist">${I.plus}</button>` : cls ? '' : `<button class="ic${isLiked(t) ? ' liked' : ''}" data-act="like" aria-label="Aimer">${isLiked(t) ? I.heart : I.heartO}</button>`}
       <button class="ic" data-act="menu" aria-label="Plus d'options">${I.dots}</button>
     </li>`).join('')}</ul>`;
 }
@@ -879,8 +914,11 @@ const pages = {
       ...state.searches.slice(0, 3).map(q => fy('ytq', q, mosaic(ytCache[q.toLowerCase()]?.r || [], q), 'Ton mix', q, 'D\'après ta recherche', (ytCache[q.toLowerCase()]?.r || []).length >= 4 ? '' : q))
     ];
     if (!cards.length) cards.push(fy('', '', '', 'Bienvenue', 'Commence par chercher un artiste', 'Onglet Recherche', 'Écho', 15).replace('data-go=""', 'data-gotab="search"'));
-    return offNotice()
+    const mixes = fav.favs.slice(0, 6);
+    const keyNote = !prefs.ytKey && navigator.onLine ? `<div class="notice gl"><b>Écoute les titres en entier</b>Sans clé YouTube, Écho ne lit que des extraits de 30 s. La clé est gratuite et prend 3 minutes.<br><button data-settings>Ajouter ma clé YouTube</button></div>` : '';
+    return offNotice() + keyNote
       + `<h2 class="first">Pour vous</h2><div class="fys">${cards.join('')}</div>`
+      + (mixes.length ? sec('Tes mix quotidiens') + `<div class="shelf">${mixes.map((a, i) => card(`data-go="dzmix" data-id="${esc(a.id)}"`, cover(dzImg(a), a.name).replace('</span>', `<em class="mixlbl" style="--h:${(i * 57 + 330) % 360}">Mix ${i + 1}</em></span>`), 'Mix ' + a.name, 'Avec ' + esc(a.name) + ' et plus')).join('')}</div>` : '')
       + (state.history.length ? sec('Écoutés récemment', 'hist') + trackShelf(state.history, 'hist') : '')
       + (fav.fresh.length ? sec('Nouveautés pour toi') + dzAlbumShelf(fav.fresh) : '')
       + (fav.favs.length ? sec('Artistes favoris') + dzArtistShelf(fav.favs) : ar.data.length ? sec('Artistes du moment') + dzArtistShelf(ar.data) : '')
@@ -923,6 +961,34 @@ const pages = {
       + rows(list, 'dzradio' + v.id, 'Rien pour le moment.');
   },
 
+  /* Mix quotidien : l'artiste, des artistes proches et des titres dans la même veine */
+  async dzmix(v) {
+    const ar = await dz('artist/' + v.id);
+    const list = await radioOf({ dzArtist: v.id });
+    const top = await dz(`artist/${v.id}/top`, { limit: 6 }).then(d => d.data.map(x => dzT(x))).catch(() => []);
+    const seen = new Set(), mix = [];
+    for (const t of [...top.slice(0, 3), ...list]) if (!seen.has(t.id)) { seen.add(t.id); mix.push(t); }
+    const names = [...new Set(mix.map(t => t.artist))].slice(0, 4).join(', ');
+    return head({ img: dzImg(ar), name: 'Mix ' + ar.name, kind: 'Mix quotidien · renouvelé à chaque visite', sub: esc(names), playKey: 'dzmix' + v.id })
+      + rows(mix, 'dzmix' + v.id, 'Rien pour le moment.');
+  },
+
+  /* Ton récap : ce que tu écoutes le plus */
+  async recap() {
+    const all = Object.values(stats.plays).sort((a, b) => b.n - a.n);
+    const nPlays = all.reduce((s, e) => s + e.n, 0);
+    const mins = Math.round(all.reduce((s, e) => s + e.n * Math.min(e.t.duration || 180, 600), 0) / 60);
+    const arts = {};
+    for (const e of all) if (e.t.artist) { const a = arts[e.t.artist] ||= { name: e.t.artist, n: 0, t: e.t }; a.n += e.n; }
+    const topA = Object.values(arts).sort((a, b) => b.n - a.n).slice(0, 5);
+    const since = new Date(stats.since).toLocaleDateString('fr-BE', { day: 'numeric', month: 'long', year: 'numeric' });
+    if (!nPlays) return topbar() + '<h1 class="pagetitle">Ton récap</h1><p class="empty">Écoute un peu de musique : ton récap se remplira tout seul.</p>';
+    return topbar() + `<h1 class="pagetitle">Ton récap</h1>
+      <div class="recap"><span>Depuis le ${since}</span><b>${mins.toLocaleString('fr-BE')}</b><span>minutes d'écoute · ${plural(nPlays, 'écoute')} · ${plural(Object.keys(arts).length, 'artiste')}</span></div>`
+      + sec('Tes artistes les plus écoutés') + topA.map((a, i) => `<button class="li" data-go="${a.t.dzArtist ? 'dzartist' : a.t.artistId ? 'artist' : 'lart'}" data-id="${esc(a.t.dzArtist || a.t.artistId || a.name)}"><b style="flex:none;width:22px;font-size:20px;color:var(--mute)">${i + 1}</b>${mosaicOne([a.t], a.name).replace('class="cv"', 'class="cv round"')}<div><b>${esc(a.name)}<small>${plural(a.n, 'écoute')}</small></b>${I.chev}</div></button>`).join('')
+      + sec('Tes titres les plus écoutés') + plays('recaptop') + rows(all.slice(0, 25).map(e => e.t), 'recaptop', '');
+  },
+
   async dzchart(v) {
     const name = v.id === '0' ? 'Le top du moment' : 'Top ' + (DZG.find(g => g[0] === v.id)?.[1] || '');
     const d = await dz(`chart/${v.id}/tracks`, { limit: 50 }), list = d.data.map(r => dzT(r));
@@ -939,7 +1005,7 @@ const pages = {
   },
 
   async dzartist(v) {
-    const [ar, top, albs] = await Promise.all([dz('artist/' + v.id), dz(`artist/${v.id}/top`, { limit: 20 }), dz(`artist/${v.id}/albums`, { limit: 60 })]);
+    const [ar, top, albs, rel] = await Promise.all([dz('artist/' + v.id), dz(`artist/${v.id}/top`, { limit: 20 }), dz(`artist/${v.id}/albums`, { limit: 60 }), dz(`artist/${v.id}/related`, { limit: 15 }).catch(() => ({ data: [] }))]);
     const list = top.data.map(r => dzT(r));
     const sort = arr => arr.sort((a, b) => (b.release_date || '').localeCompare(a.release_date || ''));
     const albums = sort(albs.data.filter(a => a.record_type === 'album')).map(a => ({ ...a, _sub: (a.release_date || '').slice(0, 4) }));
@@ -947,7 +1013,9 @@ const pages = {
     return head({ img: dzImg(ar), name: ar.name, round: true, kind: ar.nb_fan ? Number(ar.nb_fan).toLocaleString('fr-BE') + ' fans' : 'Artiste', playKey: 'dzr' + ar.id })
       + sec('Top titres') + rows(list.slice(0, 12), 'dzr' + ar.id, 'Aucun titre.', 'cols')
       + (albums.length ? sec('Albums') + dzAlbumShelf(albums) : '')
-      + (singles.length ? sec('Singles et EP') + dzAlbumShelf(singles) : '');
+      + (singles.length ? sec('Singles et EP') + dzAlbumShelf(singles) : '')
+      + `<div class="plays" style="grid-template-columns:1fr"><button class="pill" data-go="dzmix" data-id="${esc(ar.id)}">${I.radio} Radio ${esc(ar.name)}</button></div>`
+      + (rel.data.length ? sec('Artistes similaires') + dzArtistShelf(rel.data) : '');
   },
 
   /* Page d'une recherche YouTube (ex. « Niro ») */
@@ -978,6 +1046,7 @@ const pages = {
       ${mi('data-go="libalb"', I.album, 'Albums')}
       ${mi('data-go="libsongs"', I.note, 'Morceaux', n || '')}
       ${mi('data-go="dl"', I.dl, 'Téléchargements', state.downloads.length || '')}
+      ${mi('data-go="recap"', I.chart, 'Ton récap')}
       <label class="mi" for="imp" style="cursor:pointer">${I.imp}<span>Importer mes fichiers<i style="margin-left:auto"></i>${I.chev}</span></label>
       </div>`
       + (recent.length ? sec('Ajouts récents') + `<div class="grid2">${recent.join('')}</div>`
@@ -1053,7 +1122,8 @@ const pages = {
     const p = plById(v.id); if (!p) { state.stack.pop(); return pages[view().t](view()); }
     const img = p.tracks.find(t => t.image)?.image;
     return head({ img, label: p.name, name: p.name, kind: 'Playlist', sub: plural(p.tracks.length, 'titre'), playKey: 'pl' + p.id, plMenu: true })
-      + rows(p.tracks, 'pl' + p.id, 'Playlist vide. Touche les trois points d\'un titre pour l\'ajouter ici.');
+      + rows(p.tracks, 'pl' + p.id, 'Playlist vide. Touche les trois points d\'un titre pour l\'ajouter ici.')
+      + await recos(p);
   },
 
   async genre(v) {
@@ -1084,6 +1154,19 @@ const pages = {
       + (albums.length ? sec('Albums') + albumShelf(albums) : '');
   }
 };
+/* Recommandations pour une playlist, d'après ses artistes */
+async function recos(p) {
+  if (!navigator.onLine) return '';
+  const ids = [...new Set(p.tracks.filter(t => t.dzArtist).map(t => t.dzArtist))];
+  if (!ids.length) return '';
+  try {
+    const pick = ids.sort(() => Math.random() - .5).slice(0, 2);
+    const lists2 = await Promise.all(pick.map(id => dz(`artist/${id}/radio`, { limit: 25 }).then(d => d.data.map(x => dzT(x)))));
+    const have = new Set(p.tracks.map(t => t.id)), seen = new Set();
+    const rec = lists2.flat().filter(t => !have.has(t.id) && !seen.has(t.id) && seen.add(t.id)).slice(0, 10);
+    return rec.length ? sec('Titres recommandés') + '<p class="hint" style="margin-top:-8px">D\'après les titres de cette playlist</p>' + rows(rec, 'reco' + p.id, '', '', true) : '';
+  } catch (e) { return ''; }
+}
 const browseHtml = () => '<h2 class="first">Parcourir les catégories</h2>' + browseGrid();
 
 /* Affiche la page en haut de la pile */
@@ -1098,7 +1181,7 @@ async function render() {
   for (const b of document.querySelectorAll('#tabs button'))
     b.setAttribute('aria-current', b.dataset.v === state.stack[0].t);
   const main = $('#main');
-  if (!['lib', 'liked', 'pl', 'search', 'dl', 'libpls', 'libart', 'libalb', 'libsongs', 'lalb', 'lart', 'hist'].includes(v.t)) main.innerHTML = (root ? '' : topbar()) + '<p class="load">Chargement…</p>';
+  if (!['lib', 'liked', 'search', 'dl', 'recap', 'libpls', 'libart', 'libalb', 'libsongs', 'lalb', 'lart', 'hist'].includes(v.t)) main.innerHTML = (root ? '' : topbar()) + '<p class="load">Chargement…</p>';
   let html;
   try { html = await pages[v.t](v); } catch (e) { html = (root ? '' : topbar()) + errorMsg(); }
   if (my !== renderToken) return;     // une autre page a été ouverte entre-temps
@@ -1223,20 +1306,99 @@ function toggleLike(t) {
   if (view().t === 'liked') render(); else
     for (const r of document.querySelectorAll('.row')) {
       const x = lists[r.dataset.l]?.[+r.dataset.i]; if (!x || x.id !== t.id) continue;
-      const b = r.querySelector('[data-act=like]'); const lk = isLiked(t);
+      const b = r.querySelector('[data-act=like]'); if (!b) continue; const lk = isLiked(t);
       b.innerHTML = lk ? I.heart : I.heartO; b.classList.toggle('liked', lk);
     }
 }
 function trackMenu(t) {
   menuTrack = t;
   const v = view(), inPl = v.t === 'pl' && plById(v.id);
+  const idx = inPl ? inPl.tracks.findIndex(x => x.id === t.id) : -1;
   openSheet(`<h3>${esc(t.title)}</h3><p class="sub">${esc(t.artist)}</p><div class="opts">
+    <button data-pnext>${I.qnext}Lire ensuite</button>
+    <button data-qadd>${I.qadd}Ajouter à la file d'attente</button>
+    ${t.dzArtist || t.artistId ? `<button data-radio>${I.radio}Lancer la radio du titre</button>` : ''}
+    <button data-like>${isLiked(t) ? I.heart + 'Retirer des titres aimés' : I.heartO + 'Ajouter aux titres aimés'}</button>
     ${state.playlists.map(p => `<button data-addto="${p.id}">${I.plus}Ajouter à « ${esc(p.name)} »</button>`).join('')}
     <button data-newplt>${I.plus}Nouvelle playlist avec ce titre</button>
     ${isDl(t) ? '<button data-rmdl class="danger">Supprimer le téléchargement</button>' : t.dl ? '<button data-dl>Télécharger pour écouter hors connexion</button>' : ''}
     ${t.albumId || t.dzAlbum ? '<button data-goalbum>Voir l\'album</button>' : ''}
     ${t.artistId || t.dzArtist ? '<button data-goartist>Voir l\'artiste</button>' : ''}
+    <button data-share>${I.share}Partager</button>
+    ${inPl && idx > 0 ? `<button data-mv="-1">${I.up}Monter dans la playlist</button>` : ''}
+    ${inPl && idx > -1 && idx < inPl.tracks.length - 1 ? `<button data-mv="1">${I.down}Descendre dans la playlist</button>` : ''}
     ${inPl ? '<button data-rmpl class="danger">Retirer de cette playlist</button>' : ''}
+    <button data-x>Fermer</button></div>`);
+}
+/* File d'attente */
+function playNextQ(t) {
+  if (!current()) return playList([t], 0, 'q');
+  state.queue.splice(state.qi + 1, 0, t); toast('Lu juste après : ' + t.title);
+}
+function addQ(t) {
+  if (!current()) return playList([t], 0, 'q');
+  state.queue.push(t); toast('Ajouté à la file d\'attente');
+}
+function showQueue() {
+  const cur = current();
+  if (!cur) return toast('Rien en lecture');
+  const up = state.queue.map((t, i) => [t, i]).slice(state.qi + 1, state.qi + 81);
+  const item = ([t, i]) => `<div class="qrow"><button class="qrow" data-qi="${i}" style="flex:1;min-width:0">${tCover(t)}<div class="meta"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div></button><button class="ic" data-qrm="${i}" aria-label="Retirer">${I.close}</button></div>`;
+  openSheet(`<h3>À suivre</h3><p class="sub">${state.shuffle ? 'Lecture aléatoire activée' : state.repeat === 'all' ? 'Répétition de la liste' : plural(up.length, 'titre')}</p>
+    <p class="qhead">En lecture</p><div class="qrow">${tCover(cur)}<div class="meta"><b style="color:var(--acc)">${esc(cur.title)}</b><span>${esc(cur.artist)}</span></div></div>
+    <p class="qhead">Ensuite</p>${up.length ? up.map(item).join('') : '<p class="sub">La file est vide. Utilise « Lire ensuite » dans le menu d\'un titre.</p>'}
+    <div class="opts" style="margin-top:10px">${up.length ? '<button data-qclear class="danger">Vider la file d\'attente</button>' : ''}<button data-x>Fermer</button></div>`);
+  fixOfflineImages();
+}
+/* Radio : des titres proches, sans fin */
+async function radioOf(t) {
+  if (t.dzArtist) {
+    const [r, rel] = await Promise.all([dz(`artist/${t.dzArtist}/radio`, { limit: 40 }), dz(`artist/${t.dzArtist}/related`, { limit: 5 }).catch(() => ({ data: [] }))]);
+    let list = r.data.map(x => dzT(x));
+    const more = await Promise.all(rel.data.slice(0, 3).map(a => dz(`artist/${a.id}/top`, { limit: 5 }).then(d => d.data.map(x => dzT(x))).catch(() => [])));
+    list = list.concat(more.flat());
+    for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+    return list;
+  }
+  if (t.artistId) return tracksOf({ artist_id: t.artistId, order: 'popularity_total', limit: 30 });
+  return [];
+}
+async function startRadio(t) {
+  if (!navigator.onLine) return toast('La radio a besoin de réseau');
+  toast('Radio de « ' + t.title + ' »…');
+  try {
+    const list = (await radioOf(t)).filter(x => x.id !== t.id);
+    if (!list.length) return toast('Pas de radio pour ce titre');
+    playList([t, ...list], 0, 'radio' + t.id);
+  } catch (e) { toast('Radio indisponible'); }
+}
+/* Partager un titre */
+async function share(t) {
+  const url = t.dz ? 'https://www.deezer.com/track/' + t.dz : t.yt ? 'https://youtu.be/' + t.yt : t.id.startsWith('j') ? 'https://www.jamendo.com/track/' + t.id.slice(1) : '';
+  const text = t.title + ' – ' + t.artist;
+  try {
+    if (navigator.share) await navigator.share({ title: t.title, text, ...(url ? { url } : {}) });
+    else { await navigator.clipboard.writeText(url ? text + ' ' + url : text); toast('Lien copié'); }
+  } catch (e) {}
+}
+/* Minuteur de sommeil */
+let sleepTimer = null, sleepEnd = false, sleepAt = 0;
+function setSleep(v) {
+  clearTimeout(sleepTimer); sleepTimer = null; sleepEnd = false; sleepAt = 0;
+  if (v === 'end') { sleepEnd = true; toast('Arrêt à la fin du titre'); }
+  else if (+v) {
+    sleepAt = Date.now() + v * 60000;
+    sleepTimer = setTimeout(() => { pauseNow(); sleepTimer = null; sleepAt = 0; renderPlayer(); }, v * 60000);
+    toast('Arrêt dans ' + v + ' min');
+  } else toast('Minuteur désactivé');
+  $('#fsleep').classList.toggle('on', !!(sleepTimer || sleepEnd));
+}
+function sleepMenu() {
+  const left = sleepAt ? Math.ceil((sleepAt - Date.now()) / 60000) : 0;
+  openSheet(`<h3>Minuteur de sommeil</h3><p class="sub">${left ? 'Arrêt dans ' + left + ' min' : sleepEnd ? 'Arrêt à la fin du titre' : 'La musique s\'arrêtera toute seule'}</p><div class="opts">
+    ${[5, 15, 30, 45, 60].map(m => `<button data-sleep="${m}">${m} minutes</button>`).join('')}
+    <button data-sleep="end">Fin du titre</button>
+    ${left || sleepEnd ? '<button data-sleep="0" class="danger">Désactiver le minuteur</button>' : ''}
     <button data-x>Fermer</button></div>`);
 }
 /* Tout ce qui est aimé ou dans une playlist, et qui peut se télécharger */
@@ -1261,6 +1423,14 @@ async function showStorage() {
 }
 function settings() {
   openSheet(`<h3>Réglages</h3><p class="sub">Ta clé YouTube reste uniquement sur ce téléphone.</p>
+    <details style="margin:0 0 6px;color:var(--mute);font-size:14px;line-height:1.5"><summary style="color:var(--acc);cursor:pointer">Comment avoir une clé gratuite (3 min)</summary>
+    <ol style="padding-left:20px;margin:6px 0">
+    <li>Ouvre <b style="color:var(--ink)">console.cloud.google.com</b> et connecte-toi avec ton compte Google.</li>
+    <li>En haut, choisis « Sélectionner un projet » › <b style="color:var(--ink)">Nouveau projet</b> (nomme-le Écho) › Créer.</li>
+    <li>Menu › API et services › <b style="color:var(--ink)">Bibliothèque</b> › cherche « YouTube Data API v3 » › <b style="color:var(--ink)">Activer</b>.</li>
+    <li>API et services › <b style="color:var(--ink)">Identifiants</b> › Créer des identifiants › <b style="color:var(--ink)">Clé API</b>.</li>
+    <li>Copie la clé et colle-la ci-dessous. Gratuit : environ 100 recherches par jour, chaque titre trouvé est gardé.</li>
+    </ol></details>
     <form id="sf"><input id="yk" value="${esc(prefs.ytKey)}" placeholder="Colle ta clé API YouTube" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
     <label class="sw"><input type="checkbox" id="eco" ${prefs.eco ? 'checked' : ''}>Économie de données : petites images, son Jamendo plus léger, vidéo YouTube en petite taille</label>
     <label class="sw"><input type="checkbox" id="adl" ${prefs.autoDl ? 'checked' : ''}>Télécharger automatiquement les titres que j'aime ou que j'ajoute à une playlist (Jamendo), pour les écouter sans réseau et écran verrouillé</label>
@@ -1345,6 +1515,7 @@ $('#main').onclick = e => {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'play') { if (current() && current().id === t.id) openFull(); else playList(list, i, row.dataset.l); }
     else if (act === 'like') toggleLike(t);
+    else if (act === 'add') { const p = plById(view().id); if (p && !p.tracks.some(x => x.id === t.id)) { p.tracks.push(t); persist(); autoSave([t]); toast('Ajouté à « ' + p.name + ' »'); render(); } }
     else if (act === 'menu') trackMenu(t);
     return;
   }
@@ -1383,6 +1554,16 @@ $('#sheet').onclick = e => {
     if (v.t === 'pl' || v.t === 'lib') render();
   }
   else if ('newplt' in d) newPlaylist(t);
+  else if ('pnext' in d) { closeSheet(); playNextQ(t); }
+  else if ('qadd' in d) { closeSheet(); addQ(t); }
+  else if ('radio' in d) { closeSheet(); startRadio(t); }
+  else if ('like' in d) { closeSheet(); toggleLike(t); }
+  else if ('share' in d) { closeSheet(); share(t); }
+  else if (d.mv && p) { const i = p.tracks.findIndex(x => x.id === t.id), j = i + +d.mv; [p.tracks[i], p.tracks[j]] = [p.tracks[j], p.tracks[i]]; persist(); closeSheet(); render(); }
+  else if (d.qi) { closeSheet(); state.qi = +d.qi; load(true); }
+  else if (d.qrm) { state.queue.splice(+d.qrm, 1); if (+d.qrm < state.qi) state.qi--; showQueue(); }
+  else if ('qclear' in d) { state.queue = state.queue.slice(0, state.qi + 1); showQueue(); }
+  else if (d.sleep) { setSleep(d.sleep); closeSheet(); }
   else if ('dl' in d) { closeSheet(); download(t).then(ok => ok && render()); }
   else if ('rmdl' in d) { closeSheet(); removeDl(t); }
   else if ('goalbum' in d) { closeSheet(); closeFull(); t.dzAlbum ? go('dzalbum', t.dzAlbum) : go('album', t.albumId); }
@@ -1402,6 +1583,8 @@ $('#mpp').onclick = $('#pp').onclick = toggle;
 $('#flike').onclick = () => current() && toggleLike(current());
 $('#mnext').onclick = () => next(false);
 $('#fmenu').onclick = () => current() && trackMenu(current());
+$('#fqueue').onclick = showQueue;
+$('#fsleep').onclick = sleepMenu;
 $('#next').onclick = () => next(false);
 $('#prev').onclick = prev;
 $('#shuf').onclick = () => { state.shuffle = !state.shuffle; renderPlayer(); };
@@ -1423,7 +1606,7 @@ function tick() {
   $('#tcur').textContent = fmt(c); $('#tdur').textContent = fmt(d);
 }
 audio.onplay = audio.onpause = () => { renderPlayer(); markRows(); setPos(); };
-audio.onplaying = () => { skips = 0; setPos(); };
+audio.onplaying = () => { skips = 0; setPos(); countNow(); };
 audio.onloadedmetadata = audio.onseeked = setPos;
 audio.onended = () => next(true);
 audio.onerror = () => { if (current() && !isYT() && audio.getAttribute('src')) setTimeout(() => skip('Titre indisponible, on passe au suivant'), document.hidden ? 0 : 800); };

@@ -1,9 +1,9 @@
 // Service worker : garde une copie de l'appli sur le téléphone
 // pour qu'Écho s'ouvre et se parcoure même sans réseau.
-const CACHE = 'echo-v2';        // l'appli elle-même
+const CACHE = 'echo-v3';        // l'appli elle-même
 const IMGS = 'echo-img';        // pochettes déjà vues
 const DATA = 'echo-data';       // pages Jamendo et Deezer déjà ouvertes
-const SHELL = ['./', 'index.html', 'icon.png'];
+const SHELL = ['./', 'index.html', 'icon.png', 'manifest.json'];
 const KEEP = [CACHE, IMGS, DATA];
 
 self.addEventListener('install', e => {
