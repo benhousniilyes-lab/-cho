@@ -1324,6 +1324,7 @@ function trackMenu(t) {
     ${isDl(t) ? '<button data-rmdl class="danger">Supprimer le téléchargement</button>' : t.dl ? '<button data-dl>Télécharger pour écouter hors connexion</button>' : ''}
     ${t.albumId || t.dzAlbum ? '<button data-goalbum>Voir l\'album</button>' : ''}
     ${t.artistId || t.dzArtist ? '<button data-goartist>Voir l\'artiste</button>' : ''}
+    ${t.yt || t.dz ? `<button data-ytm>${I.radio}Écouter dans YouTube Music (écran éteint avec Premium)</button>` : ''}
     <button data-share>${I.share}Partager</button>
     ${inPl && idx > 0 ? `<button data-mv="-1">${I.up}Monter dans la playlist</button>` : ''}
     ${inPl && idx > -1 && idx < inPl.tracks.length - 1 ? `<button data-mv="1">${I.down}Descendre dans la playlist</button>` : ''}
@@ -1436,7 +1437,7 @@ function settings() {
     <label class="sw"><input type="checkbox" id="adl" ${prefs.autoDl ? 'checked' : ''}>Télécharger automatiquement les titres que j'aime ou que j'ajoute à une playlist (Jamendo), pour les écouter sans réseau et écran verrouillé</label>
     <div class="acts" style="justify-content:flex-start"><button type="button" class="btn" id="saveall">Tout télécharger maintenant</button></div>
     <p class="sub" id="stor" style="margin-top:8px"></p>
-    <p class="sub" style="margin-top:8px;line-height:1.45">Écran verrouillé et sans réseau : tes téléchargements, tes fichiers importés et Jamendo jouent normalement. Les titres YouTube ne peuvent ni se télécharger ni jouer écran éteint (règles de YouTube) : en arrière-plan, Écho lit l'extrait de 30 s à la place.</p>
+    <p class="sub" style="margin-top:8px;line-height:1.45">Écran verrouillé et sans réseau : tes téléchargements, tes fichiers importés et Jamendo jouent normalement. Les titres YouTube ne peuvent ni se télécharger ni jouer écran éteint dans une autre appli (règles de YouTube) : en arrière-plan, Écho lit l'extrait de 30 s à la place. Avec YouTube Premium, touche « Écouter dans YouTube Music » dans le menu d'un titre : il continue écran éteint, au même moment du morceau.</p>
     <div class="acts"><button type="button" class="btn" data-x>Annuler</button><button class="btn pri">Enregistrer</button></div></form>`);
   showStorage();
   $('#saveall').onclick = () => { closeSheet(); saveAll(); };
@@ -1559,6 +1560,12 @@ $('#sheet').onclick = e => {
   else if ('radio' in d) { closeSheet(); startRadio(t); }
   else if ('like' in d) { closeSheet(); toggleLike(t); }
   else if ('share' in d) { closeSheet(); share(t); }
+  else if ('ytm' in d) {
+    // L'appli officielle YouTube Music (avec Premium) continue la musique écran verrouillé
+    closeSheet(); pauseNow();
+    const at = t.yt && !t._audio && current() === t ? Math.floor(curTime()) : 0;
+    window.open(t.yt ? `https://music.youtube.com/watch?v=${encodeURIComponent(t.yt)}${at > 5 ? '&t=' + at : ''}` : 'https://music.youtube.com/search?q=' + encodeURIComponent(t.artist + ' ' + t.title), '_blank', 'noopener');
+  }
   else if (d.mv && p) { const i = p.tracks.findIndex(x => x.id === t.id), j = i + +d.mv; [p.tracks[i], p.tracks[j]] = [p.tracks[j], p.tracks[i]]; persist(); closeSheet(); render(); }
   else if (d.qi) { closeSheet(); state.qi = +d.qi; load(true); }
   else if (d.qrm) { state.queue.splice(+d.qrm, 1); if (+d.qrm < state.qi) state.qi--; showQueue(); }
