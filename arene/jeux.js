@@ -19,25 +19,58 @@ async function load2(m, job, retry) {
   catch (e) { if ($('#g') === box) { box.innerHTML = `<p>${esc(e.message)}</p><button class="b y">Réessayer</button>`; box.querySelector('button').onclick = retry; } return null; }
 }
 
-/* ===== Tier lists toutes prêtes ===== */
+/* ===== Tier lists et tournois tout prêts ===== */
 const RAP = ['PNL', 'Jul', 'Niro', 'Ninho', 'Booba', 'SCH', 'Damso', 'Nekfeu', 'Gazo', 'Tiakola', 'Werenoi', 'Lacrim', 'Niska', 'Kaaris', 'Rohff', 'Naps', 'Soolking', 'Sofiane', 'Koba LaD', 'PLK', 'SDM', 'Hamza', 'Laylow', 'Freeze Corleone', 'Maes', 'Zola', 'Leto', 'Gambi', 'Heuss L\'enfoiré', 'Alonzo', 'L\'Algérino', 'Rim\'K', '113', 'Mister You', 'La Fouine', 'Sinik', 'Kery James', 'Médine', 'Youssoupha', 'IAM', 'Suprême NTM', 'Fonky Family', 'Lunatic', 'Sexion d\'Assaut', 'Black M', 'Lomepal', 'Orelsan', 'Vald', 'Alpha Wann', 'Dinos', 'Josman', 'Luv Resval', 'Ziak', 'Kerchak', 'Favé', 'Guy2Bezbar', 'Timal', 'RK', 'Bolémvn', 'Dosseh', 'Hayce Lemsi', 'Seth Gueko', 'Lartiste', 'Soprano'];
 const TOPS = RAP;
-const topTag = a => `<button class="tag" data-act="top" data-v="${esc(a)}">${esc(a)}</button>`;
-acts.tops = () => {
-  stop(); const other = l => l.filter(a => !RAP.includes(a)).sort((a, b) => a.localeCompare(b));
-  screen(`${bar('Tier lists toutes prêtes')}<div id="g"><form class="row" data-form="topf" style="flex-wrap:nowrap"><input name="q" placeholder="N’importe quel artiste" aria-label="Nom de l’artiste" required><button class="b y">Créer</button></form>
-  <h2>Rap français</h2><div class="row">${RAP.map(topTag).join('')}</div>
-  <h2>Pop, R&amp;B et chanson</h2><div class="row">${other([...FR, 'Tayc', 'Franglish', 'Ronisia', 'Wejdene', 'Zaho', 'Kendji Girac', 'Amel Bent', 'Vitaa', 'Céline Dion', 'Johnny Hallyday', 'Jean-Jacques Goldman']).map(topTag).join('')}</div>
-  <h2>International</h2><div class="row">${other([...WORLD, '2Pac', 'The Notorious B.I.G.', 'Jay-Z', 'Lil Wayne', 'Future', 'Central Cee', 'Burna Boy', 'Wizkid']).map(topTag).join('')}</div></div>`, stop);
+// Thèmes de tournoi : le plus gros titre de chaque artiste de la liste
+const THEMES = [
+  ['Rap français', RAP.slice(0, 32)],
+  ['Rap français, les anciens', ['IAM', 'Suprême NTM', 'Fonky Family', 'Lunatic', '113', 'Rohff', 'Booba', 'Sinik', 'Diam\'s', 'Kery James', 'MC Solaar', 'Oxmo Puccino', 'Psy 4 de la rime', 'La Fouine', 'Mafia K\'1 Fry', 'Doc Gynéco']],
+  ['Stars internationales', WORLD]];
+let topKind = 'tier';
+const topTag = (a, kind = 'tier') => `<button class="tag" data-act="${kind === 'cup' ? 'topcup' : 'top'}" data-v="${esc(a)}">${esc(a)}</button>`;
+acts.tops = kind => {
+  topKind = kind || topKind; const tag = a => topTag(a, topKind); stop(); const other = l => l.filter(a => !RAP.includes(a)).sort((a, b) => a.localeCompare(b));
+  screen(`${bar(topKind === 'cup' ? 'Tournois tout prêts' : 'Tier lists toutes prêtes')}<div id="g"><form class="row" data-form="topf" style="flex-wrap:nowrap"><input name="q" placeholder="N’importe quel artiste" aria-label="Nom de l’artiste" required><button class="b y">Créer</button></form>
+  <h2>Rap français</h2><div class="row">${RAP.map(tag).join('')}</div>
+  <h2>Pop, R&amp;B et chanson</h2><div class="row">${other([...FR, 'Tayc', 'Franglish', 'Ronisia', 'Wejdene', 'Zaho', 'Kendji Girac', 'Amel Bent', 'Vitaa', 'Céline Dion', 'Johnny Hallyday', 'Jean-Jacques Goldman']).map(tag).join('')}</div>
+  <h2>International</h2><div class="row">${other([...WORLD, '2Pac', 'The Notorious B.I.G.', 'Jay-Z', 'Lil Wayne', 'Future', 'Central Cee', 'Burna Boy', 'Wizkid']).map(tag).join('')}</div></div>`, stop);
 };
-acts.topf = f => acts.top(f.get('q'));
+acts.topf = f => (topKind === 'cup' ? acts.topcup : acts.top)(f.get('q'));
+const uniq = l => { const seen = new Set(); return l.map(d => toTrack(d)).filter(t => { const k = norm(t.t) || t.t; return !seen.has(k) && seen.add(k); }); };
+let ready = null;
+acts.topcup = async q => {
+  topKind = 'cup'; stop(); screen(`${bar('Tournoi ' + q)}<div id="g"></div>`, stop);
+  const th = THEMES.find(x => x[0] === q);
+  let box = null;
+  const r = await load2('Chargement des titres…', async () => {
+    box = $('#g');
+    if (!th) { const a = await findArtist(q); return a ? { key: 'a' + a.id, name: a.name, tracks: uniq(await topOf(a.id)) } : { tracks: [] }; }
+    // Un artiste introuvable ne bloque pas les autres. Par petits groupes, pour respecter la limite de Deezer
+    const out = [];
+    for (let i = 0; i < th[1].length; i += 8) {
+      if (i) { await new Promise(r => setTimeout(r, 1700)); if ($('#g') !== box) return null; wait(`Artistes trouvés : ${out.filter(Boolean).length} sur ${th[1].length}…`); }
+      out.push(...await Promise.all(th[1].slice(i, i + 8).map(async n => { try { const a = await findArtist(n); return a && (await dz(`artist/${a.id}/top`, { limit: 1 })).data?.[0]; } catch { return null; } })));
+    }
+    if (!out.some(Boolean)) throw new Error('Deezer ne répond pas.');
+    return { key: 't' + q, name: q, tracks: uniq(out.filter(Boolean)) };
+  }, () => acts.topcup(q));
+  if (!r) return;
+  const n = r.tracks.length;
+  if (n < 2) { $('#g').innerHTML = '<p>Pas assez de titres pour un tournoi.</p><button class="b y" data-act="tops" data-v="cup">Voir les artistes</button>'; return; }
+  ready = r; const old = games.find(g => g.kind === 'cup' && g.from === r.key && !champ(g)), sizes = [8, 16, 32, 64].filter(s => s <= n);
+  $('#g').innerHTML = `${old ? `<p>Tu as déjà un tournoi en cours : ${esc(gameInfo(old).replace('En cours, ', ''))}.</p><button class="b y" data-act="open" data-v="${old.id}">Le reprendre</button><h2>Ou en lancer un nouveau</h2>` : ''}
+  <p>${th ? 'Le plus gros titre de chaque artiste.' : 'Ses titres les plus écoutés, tirage au hasard.'} Combien de participants ?</p>
+  <div class="modes" style="grid-template-columns:repeat(2,1fr)">${(sizes.length ? sizes : [n]).map(s => `<button class="mode" style="min-height:110px" data-act="cupgo" data-v="${s}"><span class="big">${s} titres</span><span>${s - 1} duels</span></button>`).join('')}</div>`;
+};
+acts.cupgo = s => { const g = { id: uid(), kind: 'cup', name: 'Tournoi ' + ready.name, from: ready.key }; makeCup(g, shuffle(ready.tracks.slice(0, +s))); saveGame(g); duel(g); };
 acts.top = async q => {
-  stop(); screen(`${bar('Tier list ' + q)}<div id="g"></div>`, stop);
+  topKind = 'tier'; stop(); screen(`${bar('Tier list ' + q)}<div id="g"></div>`, stop);
   const r = await load2('Chargement des titres…', async () => { const a = await findArtist(q); return { a, l: a ? await topOf(a.id) : [] }; }, () => acts.top(q));
   if (!r) return;
   const old = r.a && games.find(g => g.id === 'top-' + r.a.id);
   if (old) return openGame(old);                 // déjà commencée : on la reprend
-  const seen = new Set(), tracks = r.l.map(d => toTrack(d)).filter(t => { const k = norm(t.t) || t.t; return !seen.has(k) && seen.add(k); });
+  const tracks = uniq(r.l);
   if (tracks.length < 2) { $('#g').innerHTML = '<p>Aucun titre trouvé pour cet artiste.</p><button class="b y" data-act="tops">Voir les artistes</button>'; return; }
   tier({ id: 'top-' + r.a.id, kind: 'tier', name: 'Tier list ' + r.a.name, tracks, place: {} });
 };

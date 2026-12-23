@@ -106,9 +106,12 @@ acts.home = () => {
     <button class="mode" data-act="new" data-v="tier"><span class="big">Tier list</span><span>Classe tes titres de S à D.</span></button>
     <button class="mode" data-act="new" data-v="blind"><span class="big">Blind test</span><span>Reconnais l’extrait avant la fin.</span></button>
   </div>
+  <h2>Tournois tout prêts</h2>
+  <p class="mute">Touche un artiste ou un thème, choisis la taille, et le premier duel démarre.</p>
+  <div class="row">${THEMES.map(([n]) => topTag(n, 'cup')).join('')}${TOPS.slice(0, 9).map(a => topTag(a, 'cup')).join('')}<button class="b y" data-act="tops" data-v="cup">Tous les artistes</button></div>
   <h2>Tier lists toutes prêtes</h2>
   <p class="mute">Touche un artiste : ses titres les plus écoutés sont déjà dedans, jusqu’à 100.</p>
-  <div class="row">${TOPS.slice(0, 12).map(topTag).join('')}<button class="b y" data-act="tops">Tous les artistes</button></div>
+  <div class="row">${TOPS.slice(0, 12).map(a => topTag(a)).join('')}<button class="b y" data-act="tops" data-v="tier">Tous les artistes</button></div>
   <h2>Autres jeux</h2>
   <ul class="list">${GAMES.map(([k, n, d]) => `<li><div class="tx"><b>${n}</b><span style="white-space:normal">${d}</span></div><button class="b" data-act="${k}">Jouer</button></li>`).join('')}</ul>
   <h2>Rejoindre un salon</h2>
@@ -412,7 +415,7 @@ function result(g) {
   <div class="row"><button class="b y" data-act="img">Enregistrer l’image</button><button class="b" data-play="${w.id}"></button><a class="b" href="https://www.deezer.com/track/${+w.id}" target="_blank" rel="noopener">Ouvrir dans Deezer</a><button class="b" data-act="again">Rejouer</button><button class="b" data-act="undo">Revoir la finale</button></div>
   <h2>Tableau</h2>${tree(g)}`);
 }
-acts.again = () => { const g = { id: uid(), kind: 'cup', name: cup.name }; makeCup(g, shuffle(cup.tracks)); saveGame(g); duel(g); };
+acts.again = () => { const g = { id: uid(), kind: 'cup', name: cup.name, from: cup.from }; makeCup(g, shuffle(cup.tracks)); saveGame(g); duel(g); };
 
 /* ===== Tier list ===== */
 const TIERS = [['S', '#ff6b5e'], ['A', '#ffa94d'], ['B', '#ffd94a'], ['C', '#8bd17c'], ['D', '#7fb2ff']];
