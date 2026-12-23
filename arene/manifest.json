@@ -1,0 +1,12 @@
+{
+  "name": "Arène",
+  "short_name": "Arène",
+  "description": "Tournois musicaux, tier lists et blind tests.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#11151b",
+  "theme_color": "#11151b",
+  "lang": "fr",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}
