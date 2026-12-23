@@ -171,34 +171,55 @@ const featEnd = acts.fend = m => {
 /* ===== Une seconde ===== */
 let Z = null; const LEN = [1, 2, 4, 7, 12, 20];
 acts.sec = () => {
-  stop(); screen(`${bar('Une seconde')}<div id="g"><p>Choisis un artiste. Tu entends une seconde d’un de ses titres, puis un peu plus à chaque erreur.</p>
-  <form class="row" data-form="sgo" style="flex-wrap:nowrap"><input name="q" placeholder="Nom de l’artiste" aria-label="Nom de l’artiste" required><button class="b y">Jouer</button></form>
-  <h2>Idées</h2><div class="row">${shuffle([...FR, ...WORLD]).slice(0, 14).map(a => `<button class="tag" data-act="sname" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>`, () => { clearTimeout(Z?.cut); stop(); });
+  stop(); screen(`${bar('Une seconde')}<div id="g"><p>Dix titres au hasard, quatre réponses. Tu entends une seconde, puis un peu plus à chaque erreur. Plus tu trouves tôt, plus tu marques.</p>
+  <div class="row"><button class="b y" data-act="smix" data-v="rap">Mélange rap français</button><button class="b y" data-act="smix" data-v="all">Mélange tous styles</button></div>
+  <h2>Un seul artiste</h2>
+  <form class="row" data-form="sgo" style="flex-wrap:nowrap"><input name="q" placeholder="Nom de l’artiste" aria-label="Nom de l’artiste" required><button class="b">Jouer</button></form>
+  <div class="row" style="margin-top:12px">${shuffle([...FR, ...WORLD]).slice(0, 14).map(a => `<button class="tag" data-act="sname" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>`, () => { clearTimeout(Z?.cut); stop(); });
 };
 acts.sgo = f => acts.sname(f.get('q'));
 acts.sname = async q => {
   const r = await load2('Chargement des titres…', async () => { const a = await findArtist(q); return { a, l: a ? (await topOf(a.id)).filter(d => d.preview).map(d => toTrack(d)) : [] }; }, () => acts.sname(q));
   if (!r) return;
-  const seen = new Set(), all = r.l.filter(t => !seen.has(norm(t.t)) && seen.add(norm(t.t)));
-  if (all.length < 5) { $('#g').innerHTML = '<p>Pas assez de titres pour cet artiste.</p><button class="b y" data-act="sec">Choisir quelqu’un d’autre</button>'; return; }
-  Z = { name: r.a.name, all, q: shuffle(all.slice(0, 40)).slice(0, 5), i: 0, step: 0, score: 0 }; secDraw();
+  secStart(r.a?.name, uniq2(r.l), false);
 };
+const uniq2 = l => { const seen = new Set(); return l.filter(t => !seen.has(norm(t.t) || t.t) && seen.add(norm(t.t) || t.t)); };
+/* Mélange : les succès de dix artistes tirés au sort */
+acts.smix = async v => {
+  const who = shuffle(v === 'rap' ? RAP : [...new Set([...RAP, ...FR, ...WORLD])]).slice(0, 10);
+  const l = await load2('Chargement des titres…', async () => {
+    const lists = await Promise.all(who.map(async n => { try { const a = await findArtist(n); return a ? shuffle((await dz(`artist/${a.id}/top`, { limit: 15 })).data || []).filter(d => d.preview).map(d => toTrack(d)) : []; } catch { return []; } }));
+    if (!lists.some(x => x.length)) throw new Error('Deezer ne répond pas.');
+    return lists.flat();
+  }, () => acts.smix(v));
+  if (l) secStart(v === 'rap' ? 'Mélange rap français' : 'Mélange tous styles', uniq2(l), true);
+};
+function secStart(name, all, mix) {
+  if (all.length < 4) { $('#g').innerHTML = '<p>Pas assez de titres pour jouer.</p><button class="b y" data-act="sec">Choisir autre chose</button>'; return; }
+  Z = { name, all, mix, q: shuffle(all).slice(0, 10), i: 0, score: 0 }; secNew(); secDraw();
+}
+function secNew() { const t = Z.q[Z.i]; Z.step = 0; Z.out = []; Z.opts = shuffle([t, ...shuffle(Z.all.filter(x => x.id !== t.id)).slice(0, 3)]); }
 function secDraw(m = '') {
   $('#g').innerHTML = `<div class="blind"><p>${esc(Z.name)}, titre ${Z.i + 1} sur ${Z.q.length}. ${Z.score} points</p><div class="clock">${LEN[Z.step]} s</div><div class="steps">${LEN.map((_, i) => `<i class="${i <= Z.step ? 'on' : ''}"></i>`).join('')}</div>
   <button class="b y" data-act="splay">Écouter</button><p role="status">${esc(m)}</p>
-  <form class="row" data-form="sans" style="flex-wrap:nowrap"><input name="q" list="sl" placeholder="Titre du morceau" aria-label="Titre du morceau" autocomplete="off" required><button class="b">Valider</button></form><datalist id="sl">${[...Z.all].sort((a, b) => a.t.localeCompare(b.t)).map(t => `<option value="${esc(t.t)}">`).join('')}</datalist>
+  <div class="ans">${Z.opts.map(o => `<button data-act="sans" data-v="${o.id}" ${Z.out.includes(o.id) ? 'disabled class="ko"' : ''}><b>${esc(o.t)}</b>${Z.mix ? `<small>${esc(o.a)}</small>` : ''}</button>`).join('')}</div>
   <p><button class="b" data-act="smore">${Z.step < LEN.length - 1 ? 'Entendre plus' : 'Donner la réponse'}</button></p></div>`;
 }
 acts.splay = async () => { const z = Z, n = z.i, st = z.step; clearTimeout(z.cut); if (await play(z.q[z.i]) && z === Z && z.i === n && z.step === st) z.cut = setTimeout(stop, LEN[st] * 1000); };
 acts.smore = () => secMiss('');
-acts.sans = f => { norm(f.get('q')) === norm(Z.q[Z.i].t) ? secShow(LEN.length - Z.step) : secMiss('Ce n’est pas ça.'); };
+acts.sans = v => {
+  if (+v === Z.q[Z.i].id) return secShow(LEN.length - Z.step);
+  Z.out.push(+v);
+  if (Z.out.length >= Z.opts.length - 1) { stop(); return secShow(0); }      // il ne reste que la bonne réponse
+  secMiss('Ce n’est pas ça.');
+};
 function secMiss(m) { clearTimeout(Z.cut); stop(); if (++Z.step >= LEN.length) return secShow(0); secDraw(m); acts.splay(); }
 function secShow(p) {
   clearTimeout(Z.cut); Z.score += p; const t = Z.q[Z.i], last = Z.i === Z.q.length - 1;
-  $('#g').innerHTML = `<div class="blind"><div class="clock">+${p}</div><img class="reveal" src="${esc(t.c)}" alt=""><h2>${esc(t.t)}</h2><p>${last ? `Score final : ${Z.score} sur ${Z.q.length * LEN.length}` : `${Z.score} points`}</p><button class="b y" data-act="${last ? 'sec' : 'snext'}">${last ? 'Rejouer' : 'Titre suivant'}</button></div>`;
+  $('#g').innerHTML = `<div class="blind"><div class="clock">+${p}</div><img class="reveal" src="${esc(t.c)}" alt=""><h2 style="margin-top:0">${esc(t.t)}</h2><p>${esc(t.a)}</p><p>${last ? `Score final : ${Z.score} sur ${Z.q.length * LEN.length}` : `${Z.score} points`}</p><button class="b y" data-act="${last ? 'sec' : 'snext'}">${last ? 'Rejouer' : 'Titre suivant'}</button></div>`;
   play(t);
 }
-acts.snext = () => { stop(); Z.i++; Z.step = 0; secDraw(); acts.splay(); };
+acts.snext = () => { stop(); Z.i++; secNew(); secDraw(); acts.splay(); };
 
 /* ===== Quel son pour… ===== */
 const SITU = ['Tu rates ton train à dix secondes près', 'Première soirée de vacances', 'Tu entres dans la pièce et tout le monde se tait', 'Ménage du dimanche, volume à fond', 'Ton téléphone tombe à 1 % loin de chez toi', 'Tu croises ton ancien prof en boîte', 'Route de nuit, tout le monde dort sauf toi', 'Tu viens de démissionner', 'Dernier but à la 90e minute', 'Tu cuisines pour impressionner quelqu’un', 'Le groupe du projet n’a rien fait et c’est pour demain', 'Ton premier salaire tombe', 'Il pleut et tu regardes par la fenêtre du bus', 'Ton voisin fait des travaux à 7 h', 'Tu recroises ton crush du collège', 'Générique de fin du film de ta vie', 'Tu gagnes une dispute sous la douche', 'Entrée des mariés', 'Tu perds au jeu de société et tu le vis mal', 'Dernière chanson de la soirée, les lumières se rallument', 'Tu te prépares pour un entretien', 'Ton plat préféré arrive au restaurant', 'Première neige de l’année', 'Ta voiture refuse de démarrer'];
