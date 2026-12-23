@@ -20,18 +20,13 @@ async function load2(m, job, retry) {
 }
 
 /* ===== Tier lists et tournois tout prêts ===== */
-const RAP = ['PNL', 'Jul', 'Niro', 'Ninho', 'Booba', 'SCH', 'Damso', 'Nekfeu', 'Gazo', 'Tiakola', 'Werenoi', 'Lacrim', 'Niska', 'Kaaris', 'Rohff', 'Naps', 'Soolking', 'Sofiane', 'Koba LaD', 'PLK', 'SDM', 'Hamza', 'Laylow', 'Freeze Corleone', 'Maes', 'Zola', 'Leto', 'Gambi', 'Heuss L\'enfoiré', 'Alonzo', 'L\'Algérino', 'Rim\'K', '113', 'Mister You', 'La Fouine', 'Sinik', 'Kery James', 'Médine', 'Youssoupha', 'IAM', 'Suprême NTM', 'Fonky Family', 'Lunatic', 'Sexion d\'Assaut', 'Black M', 'Lomepal', 'Orelsan', 'Vald', 'Alpha Wann', 'Dinos', 'Josman', 'Luv Resval', 'Ziak', 'Kerchak', 'Favé', 'Guy2Bezbar', 'Timal', 'RK', 'Bolémvn', 'Dosseh', 'Hayce Lemsi', 'Seth Gueko', 'Lartiste', 'Soprano'];
 const TOPS = RAP;
-// Thèmes de tournoi : le plus gros titre de chaque artiste de la liste
-const THEMES = [
-  ['Rap français', RAP.slice(0, 32)],
-  ['Rap français, les anciens', ['IAM', 'Suprême NTM', 'Fonky Family', 'Lunatic', '113', 'Rohff', 'Booba', 'Sinik', 'Diam\'s', 'Kery James', 'MC Solaar', 'Oxmo Puccino', 'Psy 4 de la rime', 'La Fouine', 'Mafia K\'1 Fry', 'Doc Gynéco']],
-  ['Stars internationales', WORLD]];
 let topKind = 'tier';
 const topTag = (a, kind = 'tier') => `<button class="tag" data-act="${kind === 'cup' ? 'topcup' : 'top'}" data-v="${esc(a)}">${esc(a)}</button>`;
 acts.tops = kind => {
   topKind = kind || topKind; const tag = a => topTag(a, topKind); stop(); const other = l => l.filter(a => !RAP.includes(a)).sort((a, b) => a.localeCompare(b));
   screen(`${bar(topKind === 'cup' ? 'Tournois tout prêts' : 'Tier lists toutes prêtes')}<div id="g"><form class="row" data-form="topf" style="flex-wrap:nowrap"><input name="q" placeholder="N’importe quel artiste" aria-label="Nom de l’artiste" required><button class="b y">Créer</button></form>
+  ${topKind === 'cup' ? `<h2>Thèmes</h2><div class="row">${THEMES.map(x => tag(x.name)).join('')}</div>` : ''}
   <h2>Rap français</h2><div class="row">${RAP.map(tag).join('')}</div>
   <h2>Pop, R&amp;B et chanson</h2><div class="row">${other([...FR, 'Tayc', 'Franglish', 'Ronisia', 'Wejdene', 'Zaho', 'Kendji Girac', 'Amel Bent', 'Vitaa', 'Céline Dion', 'Johnny Hallyday', 'Jean-Jacques Goldman']).map(tag).join('')}</div>
   <h2>International</h2><div class="row">${other([...WORLD, '2Pac', 'The Notorious B.I.G.', 'Jay-Z', 'Lil Wayne', 'Future', 'Central Cee', 'Burna Boy', 'Wizkid']).map(tag).join('')}</div></div>`, stop);
@@ -39,18 +34,24 @@ acts.tops = kind => {
 acts.topf = f => (topKind === 'cup' ? acts.topcup : acts.top)(f.get('q'));
 const uniq = l => { const seen = new Set(); return l.map(d => toTrack(d)).filter(t => { const k = norm(t.t) || t.t; return !seen.has(k) && seen.add(k); }); };
 let ready = null;
+const biggest = async n => { const a = await findArtist(n); return a && (await dz(`artist/${a.id}/top`, { limit: 1 })).data?.[0]; };
+async function findSong(x) {
+  const [a, t] = x.split(' - '), d = (await dz('search', { q: `${a} ${t}`, limit: 10 })).data || [], who = n => norm(String(n || '').replace(/\b(the|les|et|and)\b|&/gi, '')), w = who(a), same = y => { const v = who(y.artist?.name); return !!v && (v.includes(w) || w.includes(v)); }, good = y => norm(y.title_short || y.title).includes(norm(t));
+  // Seulement ce morceau par cet artiste : ni reprise, ni karaoké, ni titre d'une autre époque
+  return d.find(y => same(y) && good(y)) || null;
+}
 acts.topcup = async q => {
   topKind = 'cup'; stop(); screen(`${bar('Tournoi ' + q)}<div id="g"></div>`, stop);
-  const th = THEMES.find(x => x[0] === q);
+  const th = THEMES.find(x => x.name === q);
   let box = null;
   const r = await load2('Chargement des titres…', async () => {
     box = $('#g');
     if (!th) { const a = await findArtist(q); return a ? { key: 'a' + a.id, name: a.name, tracks: uniq(await topOf(a.id)) } : { tracks: [] }; }
-    // Un artiste introuvable ne bloque pas les autres. Par petits groupes, pour respecter la limite de Deezer
-    const out = [];
-    for (let i = 0; i < th[1].length; i += 8) {
-      if (i) { await new Promise(r => setTimeout(r, 1700)); if ($('#g') !== box) return null; wait(`Artistes trouvés : ${out.filter(Boolean).length} sur ${th[1].length}…`); }
-      out.push(...await Promise.all(th[1].slice(i, i + 8).map(async n => { try { const a = await findArtist(n); return a && (await dz(`artist/${a.id}/top`, { limit: 1 })).data?.[0]; } catch { return null; } })));
+    // Une demande qui échoue ne bloque pas les autres. Par petits groupes, pour respecter la limite de Deezer
+    const list = th.songs || th.artists, step = th.songs ? 16 : 8, get = th.songs ? findSong : biggest, out = [];
+    for (let i = 0; i < list.length; i += step) {
+      if (i) { await new Promise(r => setTimeout(r, 1700)); if ($('#g') !== box) return null; wait(`Titres trouvés : ${out.filter(Boolean).length} sur ${list.length}…`); }
+      out.push(...await Promise.all(list.slice(i, i + step).map(x => get(x).catch(() => null))));
     }
     if (!out.some(Boolean)) throw new Error('Deezer ne répond pas.');
     return { key: 't' + q, name: q, tracks: uniq(out.filter(Boolean)) };
@@ -60,7 +61,7 @@ acts.topcup = async q => {
   if (n < 2) { $('#g').innerHTML = '<p>Pas assez de titres pour un tournoi.</p><button class="b y" data-act="tops" data-v="cup">Voir les artistes</button>'; return; }
   ready = r; const old = games.find(g => g.kind === 'cup' && g.from === r.key && !champ(g)), sizes = [8, 16, 32, 64].filter(s => s <= n);
   $('#g').innerHTML = `${old ? `<p>Tu as déjà un tournoi en cours : ${esc(gameInfo(old).replace('En cours, ', ''))}.</p><button class="b y" data-act="open" data-v="${old.id}">Le reprendre</button><h2>Ou en lancer un nouveau</h2>` : ''}
-  <p>${th ? 'Le plus gros titre de chaque artiste.' : 'Ses titres les plus écoutés, tirage au hasard.'} Combien de participants ?</p>
+  <p>${th?.songs ? 'Les tubes de l’époque, tirage au hasard.' : th ? 'Le plus gros titre de chaque artiste.' : 'Ses titres les plus écoutés, tirage au hasard.'} Combien de participants ?</p>
   <div class="modes" style="grid-template-columns:repeat(2,1fr)">${(sizes.length ? sizes : [n]).map(s => `<button class="mode" style="min-height:110px" data-act="cupgo" data-v="${s}"><span class="big">${s} titres</span><span>${s - 1} duels</span></button>`).join('')}</div>`;
 };
 acts.cupgo = s => { const g = { id: uid(), kind: 'cup', name: 'Tournoi ' + ready.name, from: ready.key }; makeCup(g, shuffle(ready.tracks.slice(0, +s))); saveGame(g); duel(g); };
@@ -179,30 +180,37 @@ acts.sec = () => {
 };
 acts.sgo = f => acts.sname(f.get('q'));
 acts.sname = async q => {
-  const r = await load2('Chargement des titres…', async () => { const a = await findArtist(q); return { a, l: a ? (await topOf(a.id)).filter(d => d.preview).map(d => toTrack(d)) : [] }; }, () => acts.sname(q));
+  const r = await load2('Chargement des titres…', async () => { const a = await findArtist(q); return { a, l: a ? own(a, await topOf(a.id)) : [] }; }, () => acts.sname(q));
   if (!r) return;
-  secStart(r.a?.name, uniq2(r.l), false);
+  secStart(r.a?.name, [r.l]);
 };
 const uniq2 = l => { const seen = new Set(); return l.filter(t => !seen.has(norm(t.t) || t.t) && seen.add(norm(t.t) || t.t)); };
 /* Mélange : les succès de dix artistes tirés au sort */
 acts.smix = async v => {
-  const who = shuffle(v === 'rap' ? RAP : [...new Set([...RAP, ...FR, ...WORLD])]).slice(0, 10);
+  const who = shuffle(v === 'rap' ? RAP : [...new Set([...RAP, ...FR, ...WORLD])]).slice(0, 14);
   const l = await load2('Chargement des titres…', async () => {
-    const lists = await Promise.all(who.map(async n => { try { const a = await findArtist(n); return a ? shuffle((await dz(`artist/${a.id}/top`, { limit: 15 })).data || []).filter(d => d.preview).map(d => toTrack(d)) : []; } catch { return []; } }));
-    if (!lists.some(x => x.length)) throw new Error('Deezer ne répond pas.');
-    return lists.flat();
+    const lists = await Promise.all(who.map(async n => { try { const a = await findArtist(n); return a ? own(a, (await dz(`artist/${a.id}/top`, { limit: 40 })).data || []) : []; } catch { return []; } }));
+    const ok = lists.filter(x => x.length >= 4).slice(0, 10);
+    if (!ok.length) throw new Error('Deezer ne répond pas.');
+    return ok;
   }, () => acts.smix(v));
-  if (l) secStart(v === 'rap' ? 'Mélange rap français' : 'Mélange tous styles', uniq2(l), true);
+  if (l) secStart(v === 'rap' ? 'Mélange rap français' : 'Mélange tous styles', l);
 };
-function secStart(name, all, mix) {
-  if (all.length < 4) { $('#g').innerHTML = '<p>Pas assez de titres pour jouer.</p><button class="b y" data-act="sec">Choisir autre chose</button>'; return; }
-  Z = { name, all, mix, q: shuffle(all).slice(0, 10), i: 0, score: 0 }; secNew(); secDraw();
+/* Les titres jouables d'un artiste : les siens, pas ceux où il est seulement invité */
+const own = (a, l) => uniq2(l.filter(d => d.preview && d.artist?.id === a.id).map(d => ({ ...toTrack(d), who: a.name })));
+/* lists = une liste de titres par artiste. Les quatre réponses viennent toujours de la même liste. */
+function secStart(name, lists) {
+  lists = lists.filter(l => l.length >= 4);
+  if (!lists.length) { $('#g').innerHTML = '<p>Pas assez de titres pour jouer.</p><button class="b y" data-act="sec">Choisir autre chose</button>'; return; }
+  const decks = lists.map(l => shuffle(l)), q = [];
+  for (let k = 0; q.length < 10 && decks.some(d => d[k]); k++) shuffle(decks).forEach(d => { if (d[k] && q.length < 10) q.push({ t: d[k], from: d }); });
+  Z = { name, mix: lists.length > 1, rounds: q, q: q.map(x => x.t), i: 0, score: 0 }; secNew(); secDraw();
 }
-function secNew() { const t = Z.q[Z.i]; Z.step = 0; Z.out = []; Z.opts = shuffle([t, ...shuffle(Z.all.filter(x => x.id !== t.id)).slice(0, 3)]); }
+function secNew() { const t = Z.q[Z.i]; Z.step = 0; Z.out = []; Z.opts = shuffle([t, ...shuffle(Z.rounds[Z.i].from.filter(x => x.id !== t.id)).slice(0, 3)]); }
 function secDraw(m = '') {
-  $('#g').innerHTML = `<div class="blind"><p>${esc(Z.name)}, titre ${Z.i + 1} sur ${Z.q.length}. ${Z.score} points</p><div class="clock">${LEN[Z.step]} s</div><div class="steps">${LEN.map((_, i) => `<i class="${i <= Z.step ? 'on' : ''}"></i>`).join('')}</div>
+  $('#g').innerHTML = `<div class="blind"><p>${esc(Z.name)}, titre ${Z.i + 1} sur ${Z.q.length}. ${Z.score} points</p>${Z.mix ? `<h2 style="margin:12px 0 0">${esc(Z.q[Z.i].who)}</h2>` : ''}<div class="clock">${LEN[Z.step]} s</div><div class="steps">${LEN.map((_, i) => `<i class="${i <= Z.step ? 'on' : ''}"></i>`).join('')}</div>
   <button class="b y" data-act="splay">Écouter</button><p role="status">${esc(m)}</p>
-  <div class="ans">${Z.opts.map(o => `<button data-act="sans" data-v="${o.id}" ${Z.out.includes(o.id) ? 'disabled class="ko"' : ''}><b>${esc(o.t)}</b>${Z.mix ? `<small>${esc(o.a)}</small>` : ''}</button>`).join('')}</div>
+  <div class="ans">${Z.opts.map(o => `<button data-act="sans" data-v="${o.id}" ${Z.out.includes(o.id) ? 'disabled class="ko"' : ''}><b>${esc(o.t)}</b></button>`).join('')}</div>
   <p><button class="b" data-act="smore">${Z.step < LEN.length - 1 ? 'Entendre plus' : 'Donner la réponse'}</button></p></div>`;
 }
 acts.splay = async () => { const z = Z, n = z.i, st = z.step; clearTimeout(z.cut); if (await play(z.q[z.i]) && z === Z && z.i === n && z.step === st) z.cut = setTimeout(stop, LEN[st] * 1000); };
