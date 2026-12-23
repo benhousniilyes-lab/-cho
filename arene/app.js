@@ -106,7 +106,9 @@ acts.home = () => {
     <button class="mode" data-act="new" data-v="tier"><span class="big">Tier list</span><span>Classe tes titres de S à D.</span></button>
     <button class="mode" data-act="new" data-v="blind"><span class="big">Blind test</span><span>Reconnais l’extrait avant la fin.</span></button>
   </div>
-  <h2>Rejoindre un vote</h2>
+  <h2>Autres jeux</h2>
+  <ul class="list">${GAMES.map(([k, n, d]) => `<li><div class="tx"><b>${n}</b><span style="white-space:normal">${d}</span></div><button class="b" data-act="${k}">Jouer</button></li>`).join('')}</ul>
+  <h2>Rejoindre un salon</h2>
   <form class="row" data-form="join"><input name="code" placeholder="Code du salon" aria-label="Code du salon" autocomplete="off" autocapitalize="characters" maxlength="6" style="max-width:220px" required><button class="b">Rejoindre</button></form>
   ${ch.length > 1 ? `<h2>Finale des champions</h2><p class="mute">Les ${ch.length} vainqueurs de tes tournois s’affrontent pour le titre ultime.</p><button class="b y" data-act="final">Préparer la finale</button>` : ''}
   <h2>Mes parties</h2>
@@ -211,7 +213,7 @@ function picked() {
   box.innerHTML = `<h2>${n} titre${n > 1 ? 's' : ''}</h2>
   ${n ? `<ul class="list">${draft.tracks.map(t => item(t, `<button class="b sq" data-play="${t.id}"></button><button class="b sq" data-act="rm" data-v="${t.id}" aria-label="Retirer ${esc(t.t)}">×</button>`)).join('')}</ul>` : `<p class="mute">Cherche des titres pour remplir ta sélection. Il en faut au moins ${MIN[k]}.</p>`}
   <div class="go">${n ? `<div class="opts">${k === 'cup' ? opt('oSize', 'Participants', [[n, `Tous (${n})`], ...sizes.map(s => [s, s])]) + opt('oOrder', 'Tirage', [['rand', 'Au hasard'], ['seed', 'Têtes de série par popularité']])
-    : k === 'blind' ? opt('oN', 'Manches', [5, 10, 20].filter(x => x < n).map(x => [x, x]).concat([[Math.min(n, 30), Math.min(n, 30)]])) + opt('oT', 'Temps par extrait', [[15, '15 secondes'], [10, '10 secondes'], [25, '25 secondes']]) : ''}</div>` : ''}
+    : k === 'blind' ? opt('oN', 'Manches', [5, 10, 20].filter(x => x < n).map(x => [x, x]).concat([[Math.min(n, 30), Math.min(n, 30)]])) + opt('oT', 'Temps par extrait', [[15, '15 secondes'], [10, '10 secondes'], [25, '25 secondes']]) + opt('oR', 'Joueurs', [['solo', 'Seul'], ['amis', 'Entre amis, chacun son téléphone']]) : ''}</div>` : ''}
   <div class="row"><button class="b y" data-act="start" ${n < MIN[k] ? 'disabled' : ''}>Commencer</button>${n ? '<button class="b" data-act="clear">Tout retirer</button>' : ''}</div></div>`;
   markPlay();
 }
@@ -225,7 +227,7 @@ acts.start = () => {
     const list = seed ? [...draft.tracks].sort((a, b) => b.r - a.r) : shuffle(draft.tracks);
     makeCup(g, list.slice(0, size)); saveGame(g); duel(g);
   } else if (k === 'tier') { g.tracks = draft.tracks; g.place = {}; saveGame(g); tier(g); }
-  else { g.tracks = draft.tracks; blind(g, +$('#oN').value, +$('#oT').value); }
+  else { g.tracks = draft.tracks; ($('#oR').value === 'amis' ? roomBlind : blind)(g, +$('#oN').value, +$('#oT').value); }
 };
 
 /* ===== Tournoi =====
@@ -281,22 +283,28 @@ function vote(who, v) { if (live?.open && $('.duel')) { live.votes.set(who, v); 
 acts.verdict = () => { const [a, b] = counts(); if (a === b) return toast(a ? 'Égalité ! À toi de trancher.' : 'Aucun vote pour l’instant.'); acts.pick(a > b ? 0 : 1); };
 
 /* ===== Vote en direct ===== */
-acts.goLive = () => { live = { votes: new Map(), open: true, secs: 0, conns: new Set(), status: 'Ouverture du salon…', tw: '' }; duel(cup); openRoom(); livePanel(true); };
+acts.goLive = () => { live = { votes: new Map(), open: true, secs: 0, conns: new Set(), status: 'Ouverture du salon…', tw: '', hello: matchMsg,
+    recv: d => { if (d.v !== undefined && (d.v === 0 || d.v === 1) && d.k === matchKey()) vote('s:' + d.id, d.v); },
+    refresh: () => { if ($('#live')?.innerHTML) livePanel(true); } }; duel(cup); openRoom(); livePanel(true); };
 acts.livePanel = () => livePanel(!$('#live').innerHTML);
 function livePanel(show) {
   const box = $('#live'); if (!box) return;
   if (!show || !live) { box.innerHTML = ''; return; }
-  let qr = '';
-  if (live.code) { const q = qrcode(0, 'M'); q.addData(roomUrl()); q.make(); qr = `<div class="qr">${q.createSvgTag({ scalable: true, margin: 0 })}</div>`; }
-  box.innerHTML = `<div class="panel"><div class="row" style="gap:20px">${qr}<div style="flex:1 1 220px">${live.code ? `<p style="margin-top:0">Code du salon</p><div class="code">${live.code}</div>` : ''}<p id="lstat">${esc(live.status)}</p>${live.code ? '<button class="b" data-act="share">Partager le lien</button>' : live.failed ? '<button class="b" data-act="room">Réessayer</button>' : ''}</div></div>
+  box.innerHTML = `<div class="panel">${invite('room', live.code ? '<button class="b" data-act="obs">Copier le lien pour OBS</button>' : '')}
   <form class="row" data-form="twitch" style="align-items:end"><label style="flex:1 1 200px">Chaîne Twitch<input name="ch" value="${esc(live.tw)}" placeholder="nom_de_la_chaine" autocapitalize="off" autocomplete="off"></label><button class="b">Lire le chat</button></form>
   <p class="mute sm" style="margin:0" id="tstat">${esc(live.twStatus || 'Les spectateurs écrivent 1 (rouge) ou 2 (bleu) dans le chat.')}</p>
   <label>Durée du vote<select id="secs">${[[0, 'Sans limite'], [15, '15 secondes'], [30, '30 secondes'], [60, '1 minute'], [120, '2 minutes']].map(([v, l]) => `<option value="${v}" ${v === live.secs ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
   <button class="b" data-act="endLive">Arrêter le vote du public</button></div>`;
   $('#secs').onchange = e => { live.secs = +e.target.value; live.open = true; startClock(); sendMatch(); };
 }
-const roomUrl = () => location.origin + location.pathname + '#salon=' + live.code;
-acts.share = async () => { const url = roomUrl(); try { if (navigator.share) await navigator.share({ title: 'Vote dans l’Arène', url }); else { await navigator.clipboard.writeText(url); toast('Lien copié'); } } catch (e) { if (e.name !== 'AbortError') prompt('Copie ce lien :', url); } };
+const roomUrl = (k = 'salon') => location.origin + location.pathname + `#${k}=` + live.code;
+function invite(retry, extra = '') {
+  let qr = '';
+  if (live.code) { const q = qrcode(0, 'M'); q.addData(roomUrl()); q.make(); qr = `<div class="qr">${q.createSvgTag({ scalable: true, margin: 0 })}</div>`; }
+  return `<div class="row" style="gap:20px">${qr}<div style="flex:1 1 220px">${live.code ? `<p style="margin-top:0">Code du salon</p><div class="code">${live.code}</div>` : ''}<p id="lstat">${esc(live.status)}</p><div class="row">${live.code ? '<button class="b" data-act="share">Partager le lien</button>' + extra : live.failed ? `<button class="b" data-act="${retry}">Réessayer</button>` : ''}</div></div></div>`;
+}
+acts.obs = async () => { const url = roomUrl('obs'); try { await navigator.clipboard.writeText(url); toast('Lien copié. Colle-le dans une source Navigateur d’OBS.'); } catch { prompt('Lien à coller dans OBS :', url); } };
+acts.share = async () => { const url = roomUrl(); try { if (navigator.share) await navigator.share({ title: 'Rejoins-moi dans l’Arène', url }); else { await navigator.clipboard.writeText(url); toast('Lien copié'); } } catch (e) { if (e.name !== 'AbortError') prompt('Copie ce lien :', url); } };
 acts.endLive = () => { closeLive(); duel(cup); };
 function closeLive() { const l = live; live = null; if (!l) return; clearInterval(l.timer); l.peer?.destroy(); if (l.ws) { l.ws.onclose = null; l.ws.close(); } }
 function startClock() { clearInterval(live.timer); live.end = live.secs ? Date.now() + live.secs * 1000 : 0; if (live.end) live.timer = setInterval(tick, 250); tick(); }
@@ -316,13 +324,13 @@ function openRoom(tries = 0) {
   const l = live; l.peer?.destroy(); l.failed = false; l.code = ''; l.conns.clear(); l.status = 'Ouverture du salon…';
   const AZ = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', code = Array.from(crypto.getRandomValues(new Uint8Array(5)), n => AZ[n % AZ.length]).join('');
   const p = l.peer = new Peer(PEER + code, window.PEER_OPTS);
-  const who = () => setStatus(l, l.conns.size ? `${l.conns.size} votant${l.conns.size > 1 ? 's' : ''} dans le salon` : 'Salon ouvert, personne pour l’instant');
-  const refresh = () => { if (l === live && $('#live')?.innerHTML) livePanel(true); };
+  const who = () => setStatus(l, l.conns.size ? `${l.conns.size} appareil${l.conns.size > 1 ? 's' : ''} connecté${l.conns.size > 1 ? 's' : ''}` : 'Salon ouvert, personne pour l’instant');
+  const refresh = () => { if (l === live) l.refresh(); };
   p.on('open', () => { if (l.peer !== p) return; l.code = code; who(); refresh(); });
   p.on('connection', c => {
-    c.on('open', () => { l.conns.add(c); who(); if (l === live) c.send(matchMsg()); });
-    c.on('data', d => { if (l === live && d && typeof d.id === 'string' && d.id.length < 40 && (d.v === 0 || d.v === 1) && d.k === matchKey()) vote('s:' + d.id, d.v); });
-    const bye = () => { l.conns.delete(c); who(); }; c.on('close', bye); c.on('error', bye);
+    c.on('open', () => { l.conns.add(c); who(); if (l === live) c.send(l.hello()); });
+    c.on('data', d => { if (l === live && d && typeof d.id === 'string' && d.id.length < 40) l.recv(d, c); });
+    const bye = () => { l.conns.delete(c); who(); l.bye?.(c); }; c.on('close', bye); c.on('error', bye);
   });
   p.on('disconnected', () => { if (l === live && l.peer === p && !p.destroyed) setTimeout(() => { if (l === live && l.peer === p && !p.destroyed && p.disconnected) p.reconnect(); }, 2000); });
   p.on('error', e => {
@@ -360,12 +368,13 @@ acts.twitch = f => {
 };
 
 /* Écran du votant */
-function guest(code) {
+function guest(code, obs) {
   stop(); closeLive();
   let conn, cur = null, mine = null, retry, gone = false, lastKey;
   const msg = m => { if (!gone) { cur = null; screenG(`<p class="big" style="font-size:32px;margin-top:20vh;text-align:center">${esc(m)}</p>`); } };
-  const screenG = h => { app.innerHTML = bar('Salon ' + code) + h; };
-  screen('', () => { gone = true; clearTimeout(retry); peer.destroy(); });
+  const screenG = h => { app.innerHTML = (obs ? '' : bar('Salon ' + code)) + h; };
+  document.body.classList.toggle('obs', !!obs);
+  screen('', () => { gone = true; document.body.classList.remove('obs'); clearTimeout(retry); peer.destroy(); });
   msg('Connexion au salon…');
   const peer = new Peer(window.PEER_OPTS);
   const again = m => { if (gone) return; msg(m); clearTimeout(retry); retry = setTimeout(() => { if (gone || peer.destroyed) return; peer.disconnected ? peer.reconnect() : dial(); }, 4000); };
@@ -376,14 +385,15 @@ function guest(code) {
     c.on('close', () => { if (c === conn) again('Salon fermé ou connexion perdue. Nouvel essai…'); });
     c.on('data', d => {
       if (gone || c !== conn || !d) return;
+      if (d.bt) { if (!obs) { if (!cur) app.innerHTML = bar('Salon ' + code) + '<div class="blind" id="bt"></div>'; cur = d; roomDraw(d, a => c.open && c.send({ id: me, ...a })); } return; }
       if (d.win) { cur = null; return screenG(`<div class="champ">${pic(d.win)}<div><p>Vainqueur</p><div class="big">${esc(d.win.t)}</div><p>${esc(d.win.a)}</p></div></div>`); }
       if (d.a) { if (d.k !== lastKey) { mine = null; lastKey = d.k; } cur = d; draw(); }
       else if (cur && d.k === cur.k && d.n) { cur.n = d.n; draw(); }
     });
   }
   function draw() {
-    const side = (t, c, i) => `<section class="side ${c} ${mine === i ? 'on' : ''}">${pic(t)}<h2 class="big" style="margin:0">${esc(t.t)}</h2><p class="art">${esc(t.a)}</p><div class="fill"></div><div class="tally">${+cur.n[i] || 0}</div><button class="b pick" data-act="gvote" data-v="${i}" ${cur.open ? '' : 'disabled'}>${mine === i ? 'Mon vote' : 'Voter'}</button></section>`;
-    screenG(`<div class="duel">${side(cur.a, 'r', 0)}${side(cur.b, 'l', 1)}</div><p style="text-align:center">${esc(cur.stage)}. ${cur.open ? 'Tu peux changer d’avis jusqu’à la fin du vote.' : 'Vote terminé, l’hôte va trancher.'}</p>`);
+    const side = (t, c, i) => `<section class="side ${c} ${mine === i ? 'on' : ''}">${pic(t)}<h2 class="big" style="margin:0">${esc(t.t)}</h2><p class="art">${esc(t.a)}</p><div class="fill"></div><div class="tally">${+cur.n[i] || 0}</div>${obs ? '' : `<button class="b pick" data-act="gvote" data-v="${i}" ${cur.open ? '' : 'disabled'}>${mine === i ? 'Mon vote' : 'Voter'}</button>`}</section>`;
+    screenG(`<div class="duel">${side(cur.a, 'r', 0)}${side(cur.b, 'l', 1)}</div>${obs ? '' : `<p style="text-align:center">${esc(cur.stage)}. ${cur.open ? 'Tu peux changer d’avis jusqu’à la fin du vote.' : 'Vote terminé, l’hôte va trancher.'}</p>`}`);
   }
   acts.gvote = v => { if (cur?.open && conn?.open) { mine = +v; conn.send({ id: me, v: mine, k: cur.k }); draw(); } };
   peer.on('open', dial);
@@ -496,8 +506,3 @@ acts.img = async () => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'arene.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('Image enregistrée');
   });
 };
-
-/* ===== Démarrage ===== */
-function route() { const m = decodeURIComponent(location.hash).match(/^#salon=([A-Z0-9]{3,6})$/i); m ? guest(m[1].toUpperCase()) : acts.home(); }
-addEventListener('hashchange', route);
-route();
