@@ -1,10 +1,12 @@
 'use strict';
 /* Autres jeux d'Arène. S'appuie sur app.js (dz, play, screen, salons…). */
+const WHO = id => `<label>Joueurs<select id="${id}"><option value="solo">Seul</option><option value="amis">Entre amis, chacun son téléphone</option></select></label>`;
+const amis = id => $('#' + id)?.value === 'amis';
 const GAMES = [
   ['hit', 'Un seul tube', 'Dix succès d’une année ou d’un artiste, tu n’en gardes qu’un. Tes choix s’affrontent en finale.'],
   ['feat', 'Chaîne de feats', 'Enchaîne les artistes qui ont un morceau ensemble. En solo ou contre l’ordinateur.'],
   ['sec', 'Une seconde', 'Reconnais un titre en écoutant le moins possible.'],
-  ['situ', 'Quel son pour…', 'Une situation, un son. Seul ou à plusieurs sur le même téléphone.']];
+  ['situ', 'Quel son pour…', 'Une situation, un son. Seul, sur un même téléphone ou chacun le sien.']];
 const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, '').replace(/[^\p{L}\p{N}]/gu, '');
 const pickOne = a => a[Math.floor(Math.random() * a.length)];
 const FR = ['Jul', 'Ninho', 'PNL', 'Damso', 'Booba', 'SCH', 'Gazo', 'Tiakola', 'Aya Nakamura', 'Stromae', 'Angèle', 'Orelsan', 'Nekfeu', 'Soprano', 'Gims', 'IAM', 'Rohff', 'Lacrim', 'Niska', 'Hamza', 'Dadju', 'Indochine', 'Clara Luciani', 'Vianney', 'Slimane', 'Kaaris', 'Laylow', 'Werenoi', 'SDM', 'PLK'];
@@ -79,9 +81,10 @@ acts.topcup = async q => {
   ready = r; const old = games.find(g => g.kind === 'cup' && g.from === r.key && !champ(g)), sizes = [8, 16, 32, 64].filter(s => s <= n);
   $('#g').innerHTML = `${old ? `<p>Tu as déjà un tournoi en cours : ${esc(gameInfo(old).replace('En cours, ', ''))}.</p><button class="b y" data-act="open" data-v="${old.id}">Le reprendre</button><h2>Ou en lancer un nouveau</h2>` : ''}
   <p>${th?.songs ? 'Les tubes de l’époque, tirage au hasard.' : th ? 'Le plus gros titre de chaque artiste.' : 'Ses titres les plus écoutés, tirage au hasard.'} Combien de participants ?</p>
+  <div style="max-width:420px;margin:14px 0">${WHO('rC')}</div>
   <div class="modes" style="grid-template-columns:repeat(2,1fr)">${(sizes.length ? sizes : [n]).map(s => `<button class="mode" style="min-height:110px" data-act="cupgo" data-v="${s}"><span class="big">${s} titres</span><span>${s - 1} duels</span></button>`).join('')}</div>`;
 };
-acts.cupgo = s => { const g = { id: uid(), kind: 'cup', name: 'Tournoi ' + ready.name, from: ready.key }; makeCup(g, shuffle(ready.tracks.slice(0, +s))); saveGame(g); duel(g); };
+acts.cupgo = s => { if (amis('rC')) return party('cup', 'Tournoi ' + ready.name, { tracks: ready.tracks.slice(0, +s), from: ready.key }); const g = { id: uid(), kind: 'cup', name: 'Tournoi ' + ready.name, from: ready.key }; makeCup(g, shuffle(ready.tracks.slice(0, +s))); saveGame(g); duel(g); };
 acts.top = async q => {
   topKind = 'tier'; stop(); screen(`${bar('Tier list ' + q)}<div id="g"></div>`, stop);
   const r = await load2('Chargement des titres…', async () => { const a = await findArtist(q); return { a, l: a ? await topOf(a.id) : [] }; }, () => acts.top(q));
@@ -98,19 +101,22 @@ let H = null;
 acts.hit = () => {
   stop(); const y = new Date().getFullYear();
   screen(`${bar('Un seul tube')}<div id="g"><p>Choisis un thème. Tu auras jusqu’à dix tirages, puis tes titres gardés s’affrontent.</p>
+  <div style="max-width:420px;margin:14px 0">${WHO('rH')}</div>
   <div class="row"><button class="b y" data-act="hgo" data-v="fr">Artistes francophones</button><button class="b y" data-act="hgo" data-v="world">Artistes du monde entier</button></div>
   <h2>Par année</h2><p>Une année tirée au sort à chaque tour.</p><form class="row" data-form="hyear" style="align-items:end"><label>De<input name="a" type="number" min="1960" max="${y}" value="1990" style="width:110px"></label><label>à<input name="b" type="number" min="1960" max="${y}" value="${y - 1}" style="width:110px"></label><button class="b">Jouer</button></form></div>`, stop);
 };
-acts.hgo = k => { H = { kind: 'a', q: shuffle(k === 'fr' ? FR : WORLD).slice(0, 10), i: 0, kept: [] }; hitNext(); };
-acts.hyear = f => { let a = +f.get('a'), b = +f.get('b'); if (a > b) [a, b] = [b, a]; H = { kind: 'y', q: shuffle(Array.from({ length: b - a + 1 }, (_, i) => a + i)).slice(0, 10), i: 0, kept: [] }; hitNext(); };
+acts.hgo = k => { if (amis('rH')) return party('hit', 'Un seul tube', { kind: 'a', pool: k === 'fr' ? FR : WORLD }); H = { kind: 'a', q: shuffle(k === 'fr' ? FR : WORLD).slice(0, 10), i: 0, kept: [] }; hitNext(); };
+acts.hyear = f => { let a = +f.get('a'), b = +f.get('b'); if (a > b) [a, b] = [b, a]; const pool = Array.from({ length: b - a + 1 }, (_, i) => a + i); if (amis('rH')) return party('hit', 'Un seul tube', { kind: 'y', pool }); H = { kind: 'y', q: shuffle(pool).slice(0, 10), i: 0, kept: [] }; hitNext(); };
+/* Les dix plus gros titres d'un artiste (a) ou d'une année (y) */
+async function hitList(kind, what) {
+  if (kind === 'a') { const a = await findArtist(what); return a ? (await dz(`artist/${a.id}/top`, { limit: 10 })).data || [] : []; }
+  const p = ((await dz('search/playlist', { q: 'hits ' + what, limit: 15 })).data || []).filter(x => x.nb_tracks >= 10 && x.title.includes(what))[0];
+  return p ? ((await dz(`playlist/${p.id}/tracks`, { limit: 60 })).data || []).sort((a, b) => b.rank - a.rank).slice(0, 10) : [];
+}
 async function hitNext() {
   stop(); const what = H.q[H.i];
   if (what === undefined) return hitEnd();
-  const list = await load2(`Tirage ${H.i + 1} sur ${H.q.length}…`, async () => {
-    if (H.kind === 'a') { const a = await findArtist(what); return a ? (await dz(`artist/${a.id}/top`, { limit: 10 })).data : []; }
-    const p = ((await dz('search/playlist', { q: 'hits ' + what, limit: 15 })).data || []).filter(x => x.nb_tracks >= 10 && x.title.includes(what))[0];
-    return p ? (await dz(`playlist/${p.id}/tracks`, { limit: 60 })).data.sort((a, b) => b.rank - a.rank).slice(0, 10) : [];
-  }, hitNext);
+  const list = await load2(`Tirage ${H.i + 1} sur ${H.q.length}…`, () => hitList(H.kind, what), hitNext);
   if (!list) return;
   lookup = list.map(x => toTrack(x));
   $('#g').innerHTML = `<p>Tirage ${H.i + 1} sur ${H.q.length}</p><h2 class="ask" style="margin-top:0">${esc(what)}</h2>${lookup.length ? '<p>Lequel gardes-tu ?</p>' : '<p>Rien trouvé pour ce tirage.</p>'}
@@ -129,12 +135,14 @@ const hitEnd = acts.hend = () => {
 let F = null;
 acts.feat = () => {
   stop(); screen(`${bar('Chaîne de feats')}<div id="g"><p>On te donne un artiste. Cite quelqu’un qui a un morceau avec lui, puis quelqu’un qui a un morceau avec ce nouvel artiste, et ainsi de suite. Trois erreurs et c’est fini.</p>
-  <div class="opts"><label>Mode<select id="fm"><option value="solo">Seul, le plus long possible</option><option value="ia">Contre l’ordinateur</option></select></label><label>Univers<select id="fu"><option value="fr">Rap français</option><option value="us">Rap US</option></select></label><label>Temps par tour<select id="ft"><option value="0">Sans limite</option><option value="60">60 secondes</option><option value="30">30 secondes</option></select></label></div>
+  <div class="opts"><label>Mode<select id="fm"><option value="solo">Seul, le plus long possible</option><option value="ia">Contre l’ordinateur</option><option value="amis">Entre amis, chacun son téléphone</option></select></label><label>Univers<select id="fu"><option value="fr">Rap français</option><option value="us">Rap US</option></select></label><label>Temps par tour<select id="ft"><option value="0">Sans limite</option><option value="60">60 secondes</option><option value="30">30 secondes</option></select></label></div>
   <p><button class="b y" data-act="fgo">Commencer</button></p><p class="mute">Record : ${read('arene-feat', 0)}</p></div>`, () => clearInterval(F?.timer));
 };
 acts.fgo = async () => {
+  const starts = $('#fu').value === 'fr' ? ['Booba', 'Ninho', 'Jul', 'SCH', 'Damso', 'Niska', 'Kaaris', 'Gazo'] : ['Drake', 'Travis Scott', 'Future', 'Lil Wayne', 'Kanye West', 'Nicki Minaj', 'Kendrick Lamar'];
+  if (amis('fm')) return party('feat', 'Chaîne de feats', { starts, secs: +$('#ft').value });
   const s = { ia: $('#fm').value === 'ia', secs: +$('#ft').value, lives: 3, n: 0, chain: [], msg: '' };
-  const start = pickOne($('#fu').value === 'fr' ? ['Booba', 'Ninho', 'Jul', 'SCH', 'Damso', 'Niska', 'Kaaris', 'Gazo'] : ['Drake', 'Travis Scott', 'Future', 'Lil Wayne', 'Kanye West', 'Nicki Minaj', 'Kendrick Lamar']);
+  const start = pickOne(starts);
   const a = await load2('Tirage de l’artiste…', () => findArtist(start), acts.feat); if (!a) return;
   F = s; s.chain.push({ id: a.id, name: a.name, img: a.picture_medium }); featDraw();
 };
@@ -187,9 +195,10 @@ const featEnd = acts.fend = m => {
 };
 
 /* ===== Une seconde ===== */
-let Z = null; const LEN = [1, 2, 4, 7, 12, 20];
+let Z = null, secAmis = false; const LEN = [1, 2, 4, 7, 12, 20];
 acts.sec = () => {
   stop(); screen(`${bar('Une seconde')}<div id="g"><p>Dix titres au hasard, quatre réponses. Tu entends une seconde, puis un peu plus à chaque erreur. Plus tu trouves tôt, plus tu marques.</p>
+  <div style="max-width:420px;margin:14px 0">${WHO('rS')}</div>
   <div class="row"><button class="b y" data-act="smix" data-v="rap">Mélange rap français</button><button class="b y" data-act="smix" data-v="all">Mélange tous styles</button></div>
   <h2>Un seul artiste</h2>
   <form class="row" data-form="sgo" style="flex-wrap:nowrap"><input name="q" placeholder="Nom de l’artiste" aria-label="Nom de l’artiste" required><button class="b">Jouer</button></form>
@@ -197,6 +206,7 @@ acts.sec = () => {
 };
 acts.sgo = f => acts.sname(f.get('q'));
 acts.sname = async q => {
+  secAmis = $('#rS') ? amis('rS') : secAmis;
   const r = await load2('Chargement des titres…', async () => { const a = await findArtist(q); return { a, l: a ? own(a, await topOf(a.id)) : [] }; }, () => acts.sname(q));
   if (!r) return;
   secStart(r.a?.name, [r.l]);
@@ -204,6 +214,7 @@ acts.sname = async q => {
 const uniq2 = l => { const seen = new Set(); return l.filter(t => !seen.has(norm(t.t) || t.t) && seen.add(norm(t.t) || t.t)); };
 /* Mélange : les succès de dix artistes tirés au sort */
 acts.smix = async v => {
+  secAmis = $('#rS') ? amis('rS') : secAmis;
   const who = shuffle(v === 'rap' ? RAP : [...new Set([...RAP, ...FR, ...WORLD])]).slice(0, 14);
   const l = await load2('Chargement des titres…', async () => {
     const lists = await Promise.all(who.map(async n => { try { const a = await findArtist(n); return a ? own(a, (await dz(`artist/${a.id}/top`, { limit: 40 })).data || []) : []; } catch { return []; } }));
@@ -216,11 +227,16 @@ acts.smix = async v => {
 /* Les titres jouables d'un artiste : les siens, pas ceux où il est seulement invité */
 const own = (a, l) => uniq2(l.filter(d => d.preview && d.artist?.id === a.id).map(d => ({ ...toTrack(d), who: a.name })));
 /* lists = une liste de titres par artiste. Les quatre réponses viennent toujours de la même liste. */
+function secRounds(lists) {
+  const decks = lists.map(l => shuffle(l)), q = [];
+  for (let k = 0; q.length < 10 && decks.some(d => d[k]); k++) shuffle(decks).forEach(d => { if (d[k] && q.length < 10) q.push({ t: d[k], from: d }); });
+  return q;
+}
 function secStart(name, lists) {
   lists = lists.filter(l => l.length >= 4);
   if (!lists.length) { $('#g').innerHTML = '<p>Pas assez de titres pour jouer.</p><button class="b y" data-act="sec">Choisir autre chose</button>'; return; }
-  const decks = lists.map(l => shuffle(l)), q = [];
-  for (let k = 0; q.length < 10 && decks.some(d => d[k]); k++) shuffle(decks).forEach(d => { if (d[k] && q.length < 10) q.push({ t: d[k], from: d }); });
+  if (secAmis) return party('sec', 'Une seconde, ' + name, { lists });
+  const q = secRounds(lists);
   Z = { name, mix: lists.length > 1, rounds: q, q: q.map(x => x.t), i: 0, score: 0 }; secNew(); secDraw();
 }
 function secNew() { const t = Z.q[Z.i]; Z.step = 0; Z.out = []; Z.opts = shuffle([t, ...shuffle(Z.rounds[Z.i].from.filter(x => x.id !== t.id)).slice(0, 3)]); }
@@ -251,13 +267,14 @@ const SITU = ['Tu rates ton train à dix secondes près', 'Première soirée de 
 let Q = null;
 acts.situ = () => {
   stop(); screen(`${bar('Quel son pour…')}<div id="g"><form data-form="qgo"><label>Joueurs, séparés par des virgules (8 au maximum)<input name="p" value="${esc(read('arene-players', ''))}" placeholder="Laisse vide pour jouer seul"></label>
-  <label style="margin-top:14px">Tes situations, une par ligne (facultatif)<textarea name="s" rows="4">${esc(read('arene-situ', ''))}</textarea></label><p><button class="b y">Jouer</button></p></form></div>`, stop);
+  <label style="margin-top:14px">Tes situations, une par ligne (facultatif)<textarea name="s" rows="4">${esc(read('arene-situ', ''))}</textarea></label><div class="row" style="margin-top:14px"><button class="b y">Jouer sur ce téléphone</button><button class="b" type="button" data-act="qamis">Entre amis, chacun son téléphone</button></div></form></div>`, stop);
 };
 acts.qgo = f => {
   const p = f.get('p').split(',').map(x => x.trim().slice(0, 20)).filter(Boolean).slice(0, 8), own = f.get('s').split('\n').map(x => x.trim()).filter(Boolean);
   write('arene-players', p.join(', ')); write('arene-situ', own.join('\n'));
   Q = { names: p.length ? p : ['Toi'], pts: (p.length ? p : [0]).map(() => 0), list: [...shuffle(own), ...shuffle(SITU)], i: -1 }; acts.qnext();
 };
+acts.qamis = () => { const own = $('#g [name=s]').value.split('\n').map(x => x.trim().slice(0, 200)).filter(Boolean); write('arene-situ', own.join('\n')); party('situ', 'Quel son pour…', { list: [...shuffle(own), ...shuffle(SITU)] }); };
 acts.qnext = () => { stop(); Q.i = (Q.i + 1) % Q.list.length; Q.picks = []; qDraw(); };
 function qDraw() {
   const n = Q.picks.length, multi = Q.names.length > 1, head = `<p>Quel son pour…</p><h2 class="ask" style="margin-top:0">${esc(Q.list[Q.i])}</h2>`;
@@ -278,60 +295,6 @@ acts.qfind = async f => {
 };
 acts.qpick = id => { stop(); Q.picks.push(lookup.find(t => t.id === +id)); qDraw(); };
 acts.qwin = i => { Q.pts[i]++; toast(`Un point pour ${Q.names[i]}`); const n = Q.i; stop(); Q.i = n; acts.qnext(); };
-
-/* ===== Blind test entre amis =====
-   L'hôte tient la partie et envoie l'état à tous ; chacun, hôte compris, l'affiche avec roomDraw. */
-let R = null;
-function roomBlind(g, n, secs) {
-  R = { g, secs, q: shuffle(g.tracks).slice(0, n), i: -1, phase: 'lobby', players: new Map() };
-  const r = R;
-  live = { conns: new Set(), votes: new Map(), status: 'Ouverture du salon…', hello: roomState, refresh: () => { if (R === r && r.phase === 'lobby') roomPush(); },
-    recv: (d, c) => { if (R === r) { if (!r.players.has(d.id) && typeof d.name === 'string') c.pid = d.id; roomIn(d.id, d); } }, bye: c => { const p = r.players.get(c.pid); if (p) { p.off = true; roomCheck(); } } };
-  screen(`${bar(g.name)}<div class="blind" id="bt"></div>`, () => { clearTimeout(r.timer); R = null; stop(); });
-  openRoom(); roomPush();
-}
-function roomState() {
-  const t = R.q[R.i], s = { bt: 1, phase: R.phase, i: R.i, n: R.q.length, secs: R.secs, players: [...R.players].map(([id, p]) => ({ id, name: p.name, score: p.score, done: p.ans !== undefined, pts: p.pts })) };
-  if (t && R.phase !== 'end') { s.t = { id: t.id, p: t.p }; s.opts = R.opts.map(o => ({ id: o.id, t: o.t, a: o.a })); }
-  if (R.phase === 'rev') { s.right = t.id; s.c = t.c; }
-  return s;
-}
-function roomPush() { if (!R || !live) return; const s = roomState(); send(s); roomDraw(s, a => roomIn(me, a), true); }
-function roomIn(id, d) {
-  let p = R.players.get(id);
-  if (typeof d.name === 'string') { if (!p) { if (R.players.size >= 50) return; R.players.set(id, p = { score: 0, pts: 0 }); } p.name = d.name.trim().slice(0, 20) || 'Anonyme'; p.off = false; return roomPush(); }
-  if (!p || R.phase !== 'q' || d.i !== R.i || p.ans !== undefined) return;
-  p.ans = d.ans; p.pts = d.ans === R.q[R.i].id ? 100 + Math.round(100 * Math.max(0, 1 - (Date.now() - R.start) / 1000 / R.secs)) : 0; p.score += p.pts;
-  roomPush(); roomCheck();
-}
-function roomCheck() { if (R?.phase === 'q' && [...R.players.values()].every(p => p.off || p.ans !== undefined)) roomReveal(); }
-function roomReveal() { clearTimeout(R.timer); R.phase = 'rev'; roomPush(); }
-acts.rnext = () => {
-  if (!R.players.size) return toast('Entre au moins un pseudo pour commencer.');
-  R.i++; R.players.forEach(p => { p.ans = undefined; p.pts = 0; }); const t = R.q[R.i];
-  if (!t) { R.phase = 'end'; stop(); return roomPush(); }
-  R.opts = shuffle([t, ...shuffle(R.g.tracks.filter(x => x.id !== t.id)).slice(0, 3)]); R.phase = 'q'; R.start = Date.now();
-  R.timer = setTimeout(roomReveal, R.secs * 1000 + 500); roomPush();
-};
-acts.rroom = () => { openRoom(); roomPush(); };
-let rk = '', rmine = null, rsend = null, rclock;
-function roomDraw(s, out, host) {
-  const box = $('#bt'); if (!box) return;
-  rsend = out; const mine = s.players.find(p => p.id === me), key = s.phase + s.i, scores = `<ul class="sc">${[...s.players].sort((a, b) => b.score - a.score).map(p => `<li><span>${esc(p.name)}</span><b>${s.phase === 'rev' && p.pts ? `+${+p.pts}, ` : ''}${+p.score}</b></li>`).join('')}</ul>`;
-  const go = l => host ? `<button class="b y" data-act="rnext">${l}</button>` : '<p class="mute">L’hôte lance la suite.</p>';
-  const join = mine ? '' : `<form class="row" data-form="rname" style="flex-wrap:nowrap"><input name="n" maxlength="20" placeholder="Ton pseudo" aria-label="Ton pseudo" value="${esc($('#bt [name=n]')?.value ?? read('arene-name', ''))}" required><button class="b y">Entrer</button></form>`;
-  if (s.phase === 'q' && mine && rk === key && $('#rw')) { $('#rw').textContent = `${s.players.filter(p => p.done).length} réponses sur ${s.players.length}`; return; }
-  const isNew = rk !== key; rk = key; clearInterval(rclock);
-  if (s.phase === 'lobby') box.innerHTML = `${host ? `<div class="panel" style="text-align:left">${invite('rroom')}</div>` : '<h2>Blind test</h2>'}<p>${join ? 'Choisis ton pseudo pour jouer.' : 'Tu es dans la partie.'}</p>${join}<h2>${s.players.length} joueur${s.players.length > 1 ? 's' : ''}</h2>${scores}${go('Lancer la partie')}`;
-  else if (s.phase === 'q') {
-    rmine = null; box.innerHTML = `<p>Extrait ${s.i + 1} sur ${s.n}</p><div class="clock">${s.secs}</div>${mine ? `<div class="ans">${s.opts.map(o => `<button data-act="rans" data-v="${+o.id}"><b>${esc(o.t)}</b><small>${esc(o.a)}</small></button>`).join('')}</div>` : join}<p id="rw"></p>`;
-    box.dataset.i = s.i; if (isNew) { box._end = Date.now() + s.secs * 1000; play(s.t); }
-    rclock = setInterval(() => { const c = $('#bt .clock'); if (!c) return clearInterval(rclock); c.textContent = Math.max(0, Math.ceil((box._end - Date.now()) / 1000)); }, 200);
-  } else if (s.phase === 'rev') { const o = s.opts.find(x => x.id === s.right); box.innerHTML = `<p>Extrait ${s.i + 1} sur ${s.n}</p><img class="reveal" src="${esc(s.c)}" alt=""><h2 style="margin-top:0">${esc(o?.t)}</h2><p>${esc(o?.a)}</p>${mine ? `<p><b>${mine.pts ? 'Bien joué !' : 'Raté.'}</b></p>` : join}${scores}${go(s.i + 1 < s.n ? 'Extrait suivant' : 'Voir le classement')}`; }
-  else { stop(); box.innerHTML = `<h2>Classement final</h2>${scores}<button class="b y" data-act="home">Retour à l’accueil</button>`; }
-}
-acts.rname = f => { write('arene-name', f.get('n')); rk = ''; rsend({ name: f.get('n') }); };
-acts.rans = (v, b) => { if (rmine !== null) return; rmine = +v; document.querySelectorAll('.ans button').forEach(x => x.disabled = true); b.style.outline = '3px solid var(--win)'; rsend({ i: +$('#bt').dataset.i, ans: +v }); };
 
 /* ===== Démarrage ===== */
 function route() { const m = decodeURIComponent(location.hash).match(/^#(salon|obs)=([A-Z0-9]{3,6})$/i); m ? guest(m[2].toUpperCase(), m[1] === 'obs') : acts.home(); }

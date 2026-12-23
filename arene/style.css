@@ -127,3 +127,11 @@ img{display:block;background:var(--p2);object-fit:cover}
 body.obs{background:transparent}body.obs main{padding:0;max-width:none}body.obs .duel{margin:0}
 html:has(body.obs){color-scheme:normal}
 .side .big{padding-bottom:.12em}
+
+/* Parties entre amis */
+.chosen{outline:4px solid var(--win);outline-offset:2px;opacity:1!important}
+.letters{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:16px 0}
+.letters button{min-height:64px;border-radius:6px;text-align:center;font-family:var(--big);font-weight:900;font-size:36px;color:#11151b}
+.letters button:disabled{opacity:.45}
+.lt{display:inline-grid;place-items:center;min-width:36px;min-height:36px;border-radius:4px;font-family:var(--big);font-weight:900;font-size:24px;color:#11151b}
+.tier>.lt{border-radius:0;font-size:36px}

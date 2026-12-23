@@ -97,6 +97,7 @@ function gameInfo(g) {
   return `${g.score} points, ${goods(g)}`;
 }
 acts.home = () => {
+  if (R && R.players.size > 1 && R.phase !== 'end' && !confirm('Quitter ferme le salon pour tout le monde. Continuer ?')) return;
   stop(); closeLive();
   if (location.hash) history.replaceState(null, '', location.pathname);
   const ch = champions();
@@ -222,7 +223,7 @@ function picked() {
   box.innerHTML = `<h2>${n} titre${n > 1 ? 's' : ''}</h2>
   ${n ? `<ul class="list">${draft.tracks.map(t => item(t, `<button class="b sq" data-play="${t.id}"></button><button class="b sq" data-act="rm" data-v="${t.id}" aria-label="Retirer ${esc(t.t)}">×</button>`)).join('')}</ul>` : `<p class="mute">Cherche des titres pour remplir ta sélection. Il en faut au moins ${MIN[k]}.</p>`}
   <div class="go">${n ? `<div class="opts">${k === 'cup' ? opt('oSize', 'Participants', [[n, `Tous (${n})`], ...sizes.map(s => [s, s])]) + opt('oOrder', 'Tirage', [['rand', 'Au hasard'], ['seed', 'Têtes de série par popularité']])
-    : k === 'blind' ? opt('oN', 'Manches', [5, 10, 20].filter(x => x < n).map(x => [x, x]).concat([[Math.min(n, 30), Math.min(n, 30)]])) + opt('oT', 'Temps par extrait', [[15, '15 secondes'], [10, '10 secondes'], [25, '25 secondes']]) + opt('oR', 'Joueurs', [['solo', 'Seul'], ['amis', 'Entre amis, chacun son téléphone']]) : ''}</div>` : ''}
+    : k === 'blind' ? opt('oN', 'Manches', [5, 10, 20].filter(x => x < n).map(x => [x, x]).concat([[Math.min(n, 30), Math.min(n, 30)]])) + opt('oT', 'Temps par extrait', [[15, '15 secondes'], [10, '10 secondes'], [25, '25 secondes']]) : ''}${opt('oR', 'Joueurs', [['solo', 'Seul'], ['amis', 'Entre amis, chacun son téléphone']])}</div>` : ''}
   <div class="row"><button class="b y" data-act="start" ${n < MIN[k] ? 'disabled' : ''}>Commencer</button>${n ? '<button class="b" data-act="clear">Tout retirer</button>' : ''}</div></div>`;
   markPlay();
 }
@@ -230,13 +231,14 @@ acts.rm = id => { draft.tracks = draft.tracks.filter(t => t.id !== +id); if (pla
 acts.clear = () => { if (confirm('Retirer tous les titres ?')) { stop(); draft.tracks = []; picked(); if (src === 'track' && found.length) showFound(); } };
 acts.start = () => {
   stop();
-  const k = draft.kind, g = { id: uid(), kind: k, name: $('#gname').value.trim() || $('#gname').placeholder };
+  const k = draft.kind, g = { id: uid(), kind: k, name: $('#gname').value.trim() || $('#gname').placeholder }, together = $('#oR').value === 'amis';
   if (k === 'cup') {
     const size = +$('#oSize').value, seed = $('#oOrder').value === 'seed';
     const list = seed ? [...draft.tracks].sort((a, b) => b.r - a.r) : shuffle(draft.tracks);
+    if (together) return party('cup', g.name, { tracks: list.slice(0, size) });
     makeCup(g, list.slice(0, size)); saveGame(g); duel(g);
-  } else if (k === 'tier') { g.tracks = draft.tracks; g.place = {}; saveGame(g); tier(g); }
-  else { g.tracks = draft.tracks; ($('#oR').value === 'amis' ? roomBlind : blind)(g, +$('#oN').value, +$('#oT').value); }
+  } else if (k === 'tier') { if (together) return tierAmis(g.name, draft.tracks); g.tracks = draft.tracks; g.place = {}; saveGame(g); tier(g); }
+  else { g.tracks = draft.tracks; (together ? roomBlind : blind)(g, +$('#oN').value, +$('#oT').value); }
 };
 
 /* ===== Tournoi =====
@@ -383,7 +385,8 @@ function guest(code, obs) {
   const msg = m => { if (!gone) { cur = null; screenG(`<p class="big" style="font-size:32px;margin-top:20vh;text-align:center">${esc(m)}</p>`); } };
   const screenG = h => { app.innerHTML = (obs ? '' : bar('Salon ' + code)) + h; };
   document.body.classList.toggle('obs', !!obs);
-  screen('', () => { gone = true; document.body.classList.remove('obs'); clearTimeout(retry); peer.destroy(); });
+  const beat = setInterval(() => { if (cur?.pt && conn?.open) conn.send({ id: me, hb: 1 }); }, 4000);
+  screen('', () => { gone = true; clearInterval(beat); document.body.classList.remove('obs'); clearTimeout(retry); peer.destroy(); });
   msg('Connexion au salon…');
   const peer = new Peer(window.PEER_OPTS);
   const again = m => { if (gone) return; msg(m); clearTimeout(retry); retry = setTimeout(() => { if (gone || peer.destroyed) return; peer.disconnected ? peer.reconnect() : dial(); }, 4000); };
@@ -394,7 +397,7 @@ function guest(code, obs) {
     c.on('close', () => { if (c === conn) again('Salon fermé ou connexion perdue. Nouvel essai…'); });
     c.on('data', d => {
       if (gone || c !== conn || !d) return;
-      if (d.bt) { if (!obs) { if (!cur) app.innerHTML = bar('Salon ' + code) + '<div class="blind" id="bt"></div>'; cur = d; roomDraw(d, a => c.open && c.send({ id: me, ...a })); } return; }
+      if (d.pt) { if (!obs) { if (!cur) app.innerHTML = bar('Salon ' + code) + '<div class="blind" id="bt"></div>'; cur = d; partyDraw(d, a => c.open && c.send({ id: me, ...a })); } return; }
       if (d.win) { cur = null; return screenG(`<div class="champ">${pic(d.win)}<div><p>Vainqueur</p><div class="big">${esc(d.win.t)}</div><p>${esc(d.win.a)}</p></div></div>`); }
       if (d.a) { if (d.k !== lastKey) { mine = null; lastKey = d.k; } cur = d; draw(); }
       else if (cur && d.k === cur.k && d.n) { cur.n = d.n; draw(); }
@@ -423,7 +426,13 @@ acts.again = () => { const g = { id: uid(), kind: 'cup', name: cup.name, from: c
 /* ===== Tier list ===== */
 const TIERS = [['S', '#ff6b5e'], ['A', '#ffa94d'], ['B', '#ffd94a'], ['C', '#8bd17c'], ['D', '#7fb2ff']];
 let tl = null, sel = null;
-function tier(g) { tl = g; sel = null; cup = null; lookup = g.tracks; screen(`${bar(g.name, '<button class="b" data-act="img">Image</button>')}<div id="tl"></div>`); drawTier(); }
+function tier(g) { tl = g; sel = null; cup = null; lookup = g.tracks; screen(`${bar(g.name, '<button class="b" data-act="img">Image</button>')}<p><button class="b" data-act="tamis">Classer entre amis</button></p><div id="tl"></div>`); drawTier(); }
+acts.tamis = () => tierAmis(tl.name, tl.tracks);
+function tierAmis(name, tracks) {
+  stop(); const n = tracks.length, o = [10, 20, 30].filter(x => x < n).concat(n);
+  screen(`${bar(name)}<p>Combien de titres noter ensemble ? Les plus écoutés passent en priorité, dans un ordre au hasard.</p><div class="row">${o.map(x => `<button class="b ${x === o[0] ? 'y' : ''}" data-act="tgo" data-v="${x}">${x === n ? `Tous (${n})` : x}</button>`).join('')}</div>`, stop);
+  acts.tgo = v => party('tier', name, { tracks: [...tracks].sort((a, b) => b.r - a.r), n: +v });
+}
 function drawTier() {
   const chip = t => `<button class="chip ${sel === t.id ? 'sel' : ''}" draggable="true" data-act="chip" data-v="${t.id}" aria-label="${esc(t.t + ', ' + t.a)}" title="${esc(t.t + ', ' + t.a)}">${pic(t)}<span>${esc(t.t)}</span></button>`;
   const inT = k => tl.tracks.filter(t => (tl.place[t.id]?.[0] || '') === k).sort((a, b) => (tl.place[a.id]?.[1] || 0) - (tl.place[b.id]?.[1] || 0)).map(chip).join('');
