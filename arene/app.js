@@ -109,6 +109,9 @@ acts.home = () => {
   <h2>Tournois tout prêts</h2>
   <p class="mute">Touche un artiste ou un thème, choisis la taille, et le premier duel démarre.</p>
   <div class="row">${THEMES.slice(0, 6).map(x => topTag(x.name, 'cup')).join('')}${TOPS.slice(0, 6).map(a => topTag(a, 'cup')).join('')}<button class="b y" data-act="tops" data-v="cup">Tous les thèmes et artistes</button></div>
+  <h2>Blind tests tout prêts</h2>
+  <p class="mute">Choisis une catégorie, puis joue seul ou entre amis.</p>
+  <div class="row">${THEMES.slice(0, 6).map(x => topTag(x.name, 'blind')).join('')}${TOPS.slice(0, 3).map(x => topTag(x, 'blind')).join('')}<button class="b y" data-act="tops" data-v="blind">Toutes les catégories</button></div>
   <h2>Tier lists toutes prêtes</h2>
   <p class="mute">Touche un artiste : ses titres les plus écoutés sont déjà dedans, jusqu’à 100.</p>
   <div class="row">${TOPS.slice(0, 12).map(a => topTag(a)).join('')}<button class="b y" data-act="tops" data-v="tier">Tous les artistes</button></div>

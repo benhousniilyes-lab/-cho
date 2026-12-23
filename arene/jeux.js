@@ -22,40 +22,57 @@ async function load2(m, job, retry) {
 /* ===== Tier lists et tournois tout prêts ===== */
 const TOPS = RAP;
 let topKind = 'tier';
-const topTag = (a, kind = 'tier') => `<button class="tag" data-act="${kind === 'cup' ? 'topcup' : 'top'}" data-v="${esc(a)}">${esc(a)}</button>`;
+const topTag = (a, kind = 'tier') => `<button class="tag" data-act="${{ cup: 'topcup', blind: 'topblind', tier: 'top' }[kind]}" data-v="${esc(a)}">${esc(a)}</button>`;
 acts.tops = kind => {
   topKind = kind || topKind; const tag = a => topTag(a, topKind); stop(); const other = l => l.filter(a => !RAP.includes(a)).sort((a, b) => a.localeCompare(b));
-  screen(`${bar(topKind === 'cup' ? 'Tournois tout prêts' : 'Tier lists toutes prêtes')}<div id="g"><form class="row" data-form="topf" style="flex-wrap:nowrap"><input name="q" placeholder="N’importe quel artiste" aria-label="Nom de l’artiste" required><button class="b y">Créer</button></form>
-  ${topKind === 'cup' ? `<h2>Thèmes</h2><div class="row">${THEMES.map(x => tag(x.name)).join('')}</div>` : ''}
+  screen(`${bar({ cup: 'Tournois tout prêts', blind: 'Blind tests tout prêts', tier: 'Tier lists toutes prêtes' }[topKind])}<div id="g"><form class="row" data-form="topf" style="flex-wrap:nowrap"><input name="q" placeholder="N’importe quel artiste" aria-label="Nom de l’artiste" required><button class="b y">Créer</button></form>
+  ${topKind !== 'tier' ? `<h2>Thèmes</h2><div class="row">${THEMES.map(x => tag(x.name)).join('')}</div>` : ''}
   <h2>Rap français</h2><div class="row">${RAP.map(tag).join('')}</div>
   <h2>Pop, R&amp;B et chanson</h2><div class="row">${other([...FR, 'Tayc', 'Franglish', 'Ronisia', 'Wejdene', 'Zaho', 'Kendji Girac', 'Amel Bent', 'Vitaa', 'Céline Dion', 'Johnny Hallyday', 'Jean-Jacques Goldman']).map(tag).join('')}</div>
   <h2>International</h2><div class="row">${other([...WORLD, '2Pac', 'The Notorious B.I.G.', 'Jay-Z', 'Lil Wayne', 'Future', 'Central Cee', 'Burna Boy', 'Wizkid']).map(tag).join('')}</div></div>`, stop);
 };
-acts.topf = f => (topKind === 'cup' ? acts.topcup : acts.top)(f.get('q'));
+acts.topf = f => ({ cup: acts.topcup, blind: acts.topblind, tier: acts.top })[topKind](f.get('q'));
 const uniq = l => { const seen = new Set(); return l.map(d => toTrack(d)).filter(t => { const k = norm(t.t) || t.t; return !seen.has(k) && seen.add(k); }); };
 let ready = null;
-const biggest = async n => { const a = await findArtist(n); return a && (await dz(`artist/${a.id}/top`, { limit: 1 })).data?.[0]; };
+const biggest = async (n, per) => { const a = await findArtist(n); return a ? (await dz(`artist/${a.id}/top`, { limit: per })).data || [] : []; };
 async function findSong(x) {
   const [a, t] = x.split(' - '), d = (await dz('search', { q: `${a} ${t}`, limit: 10 })).data || [], who = n => norm(String(n || '').replace(/\b(the|les|et|and)\b|&/gi, '')), w = who(a), same = y => { const v = who(y.artist?.name); return !!v && (v.includes(w) || w.includes(v)); }, good = y => norm(y.title_short || y.title).includes(norm(t));
   // Seulement ce morceau par cet artiste : ni reprise, ni karaoké, ni titre d'une autre époque
   return d.find(y => same(y) && good(y)) || null;
 }
-acts.topcup = async q => {
-  topKind = 'cup'; stop(); screen(`${bar('Tournoi ' + q)}<div id="g"></div>`, stop);
+/* Titres d'un artiste ou d'un thème ; per = nombre de titres par artiste d'un thème */
+function loadReady(q, per, retry) {
   const th = THEMES.find(x => x.name === q);
   let box = null;
-  const r = await load2('Chargement des titres…', async () => {
+  return load2('Chargement des titres…', async () => {
     box = $('#g');
     if (!th) { const a = await findArtist(q); return a ? { key: 'a' + a.id, name: a.name, tracks: uniq(await topOf(a.id)) } : { tracks: [] }; }
     // Une demande qui échoue ne bloque pas les autres. Par petits groupes, pour respecter la limite de Deezer
     const list = th.songs || th.artists, step = th.songs ? 16 : 8, get = th.songs ? findSong : biggest, out = [];
     for (let i = 0; i < list.length; i += step) {
-      if (i) { await new Promise(r => setTimeout(r, 1700)); if ($('#g') !== box) return null; wait(`Titres trouvés : ${out.filter(Boolean).length} sur ${list.length}…`); }
-      out.push(...await Promise.all(list.slice(i, i + step).map(x => get(x).catch(() => null))));
+      if (i) { await new Promise(r => setTimeout(r, 1700)); if ($('#g') !== box) return null; wait(`Chargement : ${i} sur ${list.length}…`); }
+      out.push(...await Promise.all(list.slice(i, i + step).map(x => get(x, per).catch(() => null))));
     }
-    if (!out.some(Boolean)) throw new Error('Deezer ne répond pas.');
-    return { key: 't' + q, name: q, tracks: uniq(out.filter(Boolean)) };
-  }, () => acts.topcup(q));
+    if (!out.flat().some(Boolean)) throw new Error('Deezer ne répond pas.');
+    return { key: 't' + q, name: q, tracks: uniq(out.flat().filter(Boolean)) };
+  }, retry);
+}
+/* Blind test : catégorie, puis nombre d'extraits, temps et joueurs */
+acts.topblind = async q => {
+  topKind = 'blind'; stop(); screen(`${bar('Blind test ' + q)}<div id="g"></div>`, stop);
+  const r = await loadReady(q, 5, () => acts.topblind(q));
+  if (!r) return;
+  r.tracks = r.tracks.filter(t => t.p).slice(0, 160);
+  const n = r.tracks.length;
+  if (n < 4) { $('#g').innerHTML = '<p>Pas assez d’extraits pour un blind test.</p><button class="b y" data-act="tops" data-v="blind">Voir les catégories</button>'; return; }
+  ready = r;
+  const opt = (id, l, o) => `<label>${l}<select id="${id}">${o.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
+  $('#g').innerHTML = `<p>${n} titres dans cette catégorie. Ils sont tirés au hasard à chaque partie.</p><div class="opts">${opt('rN', 'Extraits', (n >= 10 ? [10, 20, 30].filter(x => x <= n) : [n]).map(x => [x, x]))}${opt('rT', 'Temps par extrait', [[15, '15 secondes'], [10, '10 secondes'], [25, '25 secondes']])}${opt('rP', 'Joueurs', [['solo', 'Seul'], ['amis', 'Entre amis, chacun son téléphone']])}</div><p><button class="b y" data-act="blindgo">Commencer</button></p>`;
+};
+acts.blindgo = () => { const g = { id: uid(), kind: 'blind', name: 'Blind test ' + ready.name, tracks: ready.tracks }; ($('#rP').value === 'amis' ? roomBlind : blind)(g, +$('#rN').value, +$('#rT').value); };
+acts.topcup = async q => {
+  topKind = 'cup'; stop(); screen(`${bar('Tournoi ' + q)}<div id="g"></div>`, stop);
+  const th = THEMES.find(x => x.name === q), r = await loadReady(q, 1, () => acts.topcup(q));
   if (!r) return;
   const n = r.tracks.length;
   if (n < 2) { $('#g').innerHTML = '<p>Pas assez de titres pour un tournoi.</p><button class="b y" data-act="tops" data-v="cup">Voir les artistes</button>'; return; }
