@@ -106,6 +106,9 @@ acts.home = () => {
     <button class="mode" data-act="new" data-v="tier"><span class="big">Tier list</span><span>Classe tes titres de S à D.</span></button>
     <button class="mode" data-act="new" data-v="blind"><span class="big">Blind test</span><span>Reconnais l’extrait avant la fin.</span></button>
   </div>
+  <h2>Tier lists toutes prêtes</h2>
+  <p class="mute">Touche un artiste : ses titres les plus écoutés sont déjà dedans, jusqu’à 100.</p>
+  <div class="row">${TOPS.slice(0, 12).map(topTag).join('')}<button class="b y" data-act="tops">Tous les artistes</button></div>
   <h2>Autres jeux</h2>
   <ul class="list">${GAMES.map(([k, n, d]) => `<li><div class="tx"><b>${n}</b><span style="white-space:normal">${d}</span></div><button class="b" data-act="${k}">Jouer</button></li>`).join('')}</ul>
   <h2>Rejoindre un salon</h2>
@@ -416,7 +419,7 @@ const TIERS = [['S', '#ff6b5e'], ['A', '#ffa94d'], ['B', '#ffd94a'], ['C', '#8bd
 let tl = null, sel = null;
 function tier(g) { tl = g; sel = null; cup = null; lookup = g.tracks; screen(`${bar(g.name, '<button class="b" data-act="img">Image</button>')}<div id="tl"></div>`); drawTier(); }
 function drawTier() {
-  const chip = t => `<button class="chip ${sel === t.id ? 'sel' : ''}" draggable="true" data-act="chip" data-v="${t.id}" aria-label="${esc(t.t + ', ' + t.a)}" title="${esc(t.t + ', ' + t.a)}">${pic(t)}</button>`;
+  const chip = t => `<button class="chip ${sel === t.id ? 'sel' : ''}" draggable="true" data-act="chip" data-v="${t.id}" aria-label="${esc(t.t + ', ' + t.a)}" title="${esc(t.t + ', ' + t.a)}">${pic(t)}<span>${esc(t.t)}</span></button>`;
   const inT = k => tl.tracks.filter(t => (tl.place[t.id]?.[0] || '') === k).sort((a, b) => (tl.place[a.id]?.[1] || 0) - (tl.place[b.id]?.[1] || 0)).map(chip).join('');
   const s = tl.tracks.find(t => t.id === sel);
   $('#tl').innerHTML = TIERS.map(([k, c]) => `<div class="tier" data-tier="${k}"><button data-act="put" data-v="${k}" style="background:${c}" aria-label="Placer en ${k}">${k}</button><div class="pool">${inT(k)}</div></div>`).join('')
@@ -469,12 +472,16 @@ acts.rebuild = () => builder();
 /* ===== Image à partager ===== */
 const load = src => new Promise(ok => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); setTimeout(() => ok(null), 8000); i.src = src + (src.includes('?') ? '&' : '?') + 'img=1'; });
 function text(x, s, X, Y, w, size, color, font = 'system-ui,sans-serif', weight = 600) {
-  x.fillStyle = color; do x.font = `${weight} ${size}px ${font}`; while (x.measureText(s).width > w && --size > 22);
+  x.fillStyle = color; do x.font = `${weight} ${size}px ${font}`; while (x.measureText(s).width > w && --size > 15);
   while (x.measureText(s).width > w && s.length > 2) s = s.replace(/.…?$/u, '') .trimEnd() + '…';
   x.fillText(s, X, Y);
 }
-function art(x, img, t, X, Y, s) {
-  if (img) return x.drawImage(img, X, Y, s, s);
+function art(x, img, t, X, Y, s, label) {
+  if (img) {
+    x.drawImage(img, X, Y, s, s);
+    if (label) { x.fillStyle = 'rgba(17,21,27,.85)'; x.fillRect(X, Y + s - 30, s, 30); text(x, t.t, X + 5, Y + s - 9, s - 10, 22, '#f4f6f8'); }
+    return;
+  }
   x.fillStyle = '#2a3441'; x.fillRect(X, Y, s, s); text(x, t.t, X + 8, Y + s / 2, s - 16, Math.round(s / 6), '#f4f6f8');
 }
 acts.img = async () => {
@@ -497,7 +504,7 @@ acts.img = async () => {
     for (const r of rows) {
       x.fillStyle = '#1c232d'; x.fillRect(0, y, c.width, h(r)); x.fillStyle = r.col; x.fillRect(0, y, 114, h(r));
       x.textAlign = 'center'; text(x, r.k, 57, y + h(r) / 2 + 26, 100, 72, '#11151b', big, 900); x.textAlign = 'left';
-      r.l.forEach((t, i) => art(x, imgs.get(t.id), t, 126 + i % per * (S + 6), y + 6 + Math.floor(i / per) * (S + 6), S)); y += h(r) + 6;
+      r.l.forEach((t, i) => art(x, imgs.get(t.id), t, 126 + i % per * (S + 6), y + 6 + Math.floor(i / per) * (S + 6), S, true)); y += h(r) + 6;
     }
   }
   c.toBlob(async b => {

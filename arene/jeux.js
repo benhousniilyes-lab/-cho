@@ -9,7 +9,8 @@ const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toL
 const pickOne = a => a[Math.floor(Math.random() * a.length)];
 const FR = ['Jul', 'Ninho', 'PNL', 'Damso', 'Booba', 'SCH', 'Gazo', 'Tiakola', 'Aya Nakamura', 'Stromae', 'Angèle', 'Orelsan', 'Nekfeu', 'Soprano', 'Gims', 'IAM', 'Rohff', 'Lacrim', 'Niska', 'Hamza', 'Dadju', 'Indochine', 'Clara Luciani', 'Vianney', 'Slimane', 'Kaaris', 'Laylow', 'Werenoi', 'SDM', 'PLK'];
 const WORLD = ['Drake', 'Rihanna', 'The Weeknd', 'Beyoncé', 'Eminem', 'Kendrick Lamar', 'Travis Scott', 'Taylor Swift', 'Bruno Mars', 'Lady Gaga', 'Coldplay', 'Michael Jackson', 'Madonna', 'Dua Lipa', 'Ariana Grande', 'Justin Bieber', 'Kanye West', 'SZA', 'Bad Bunny', 'Shakira', 'Ed Sheeran', 'Billie Eilish', '50 Cent', 'Usher', 'Chris Brown'];
-async function findArtist(q) { const d = (await dz('search/artist', { q, limit: 10 })).data || []; return d.find(x => norm(x.name) === norm(q)) || d[0] || null; }
+async function findArtist(q) { const d = (await dz('search/artist', { q, limit: 10 })).data || []; // Plusieurs artistes peuvent porter le même nom : on prend le plus suivi
+  return d.filter(x => norm(x.name) === norm(q)).sort((a, b) => (b.nb_fan || 0) - (a.nb_fan || 0))[0] || d[0] || null; }
 const wait = m => { $('#g').innerHTML = `<p class="mute">${m}</p>`; };
 /* Lance un chargement ; si on a quitté l'écran entre-temps, le résultat est ignoré */
 async function load2(m, job, retry) {
@@ -17,6 +18,29 @@ async function load2(m, job, retry) {
   try { const r = await job(); return $('#g') === box ? r : null; }
   catch (e) { if ($('#g') === box) { box.innerHTML = `<p>${esc(e.message)}</p><button class="b y">Réessayer</button>`; box.querySelector('button').onclick = retry; } return null; }
 }
+
+/* ===== Tier lists toutes prêtes ===== */
+const RAP = ['PNL', 'Jul', 'Niro', 'Ninho', 'Booba', 'SCH', 'Damso', 'Nekfeu', 'Gazo', 'Tiakola', 'Werenoi', 'Lacrim', 'Niska', 'Kaaris', 'Rohff', 'Naps', 'Soolking', 'Sofiane', 'Koba LaD', 'PLK', 'SDM', 'Hamza', 'Laylow', 'Freeze Corleone', 'Maes', 'Zola', 'Leto', 'Gambi', 'Heuss L\'enfoiré', 'Alonzo', 'L\'Algérino', 'Rim\'K', '113', 'Mister You', 'La Fouine', 'Sinik', 'Kery James', 'Médine', 'Youssoupha', 'IAM', 'Suprême NTM', 'Fonky Family', 'Lunatic', 'Sexion d\'Assaut', 'Black M', 'Lomepal', 'Orelsan', 'Vald', 'Alpha Wann', 'Dinos', 'Josman', 'Luv Resval', 'Ziak', 'Kerchak', 'Favé', 'Guy2Bezbar', 'Timal', 'RK', 'Bolémvn', 'Dosseh', 'Hayce Lemsi', 'Seth Gueko', 'Lartiste', 'Soprano'];
+const TOPS = RAP;
+const topTag = a => `<button class="tag" data-act="top" data-v="${esc(a)}">${esc(a)}</button>`;
+acts.tops = () => {
+  stop(); const other = l => l.filter(a => !RAP.includes(a)).sort((a, b) => a.localeCompare(b));
+  screen(`${bar('Tier lists toutes prêtes')}<div id="g"><form class="row" data-form="topf" style="flex-wrap:nowrap"><input name="q" placeholder="N’importe quel artiste" aria-label="Nom de l’artiste" required><button class="b y">Créer</button></form>
+  <h2>Rap français</h2><div class="row">${RAP.map(topTag).join('')}</div>
+  <h2>Pop, R&amp;B et chanson</h2><div class="row">${other([...FR, 'Tayc', 'Franglish', 'Ronisia', 'Wejdene', 'Zaho', 'Kendji Girac', 'Amel Bent', 'Vitaa', 'Céline Dion', 'Johnny Hallyday', 'Jean-Jacques Goldman']).map(topTag).join('')}</div>
+  <h2>International</h2><div class="row">${other([...WORLD, '2Pac', 'The Notorious B.I.G.', 'Jay-Z', 'Lil Wayne', 'Future', 'Central Cee', 'Burna Boy', 'Wizkid']).map(topTag).join('')}</div></div>`, stop);
+};
+acts.topf = f => acts.top(f.get('q'));
+acts.top = async q => {
+  stop(); screen(`${bar('Tier list ' + q)}<div id="g"></div>`, stop);
+  const r = await load2('Chargement des titres…', async () => { const a = await findArtist(q); return { a, l: a ? await topOf(a.id) : [] }; }, () => acts.top(q));
+  if (!r) return;
+  const old = r.a && games.find(g => g.id === 'top-' + r.a.id);
+  if (old) return openGame(old);                 // déjà commencée : on la reprend
+  const seen = new Set(), tracks = r.l.map(d => toTrack(d)).filter(t => { const k = norm(t.t) || t.t; return !seen.has(k) && seen.add(k); });
+  if (tracks.length < 2) { $('#g').innerHTML = '<p>Aucun titre trouvé pour cet artiste.</p><button class="b y" data-act="tops">Voir les artistes</button>'; return; }
+  tier({ id: 'top-' + r.a.id, kind: 'tier', name: 'Tier list ' + r.a.name, tracks, place: {} });
+};
 
 /* ===== Un seul tube ===== */
 let H = null;
